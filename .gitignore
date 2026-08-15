@@ -1,0 +1,23 @@
+# Claude Code
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 개인 노트/초안 (업로드 제외)
+AI_ABILITY_DRAFT_v3.md
+AI_ABILITY_DRAFT_v5.md
+HANDOFF.md
+두_방식_비교_정리.md
+프로젝트_숙지노트.md
+혼동행렬_추가검증.md
+SEMICONDUCTOR_UTILITY_NOTES.md
