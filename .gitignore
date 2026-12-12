@@ -30,3 +30,17 @@ portfolio/
 data/
 models/*.joblib
 .env
+
+# 개인 노트 — docs 경로를 명시 (위 파일 이름 패턴과 중복이지만 경로가 바뀌어도 빠지지 않도록)
+docs/전력품질_이벤트분류_프로젝트_기술노트.md
+docs/프로젝트_숙지노트.md
+docs/두_방식_비교_정리.md
+docs/혼동행렬_추가검증.md
+docs/실무형_프롬프트_v2.md
+실무형_프롬프트_*.md
+
+# 실무형 v1 — 가상환경, 모델 파일, 보고서 출력
+.venv/
+models/*.joblib
+reports/
+.pytest_cache/
