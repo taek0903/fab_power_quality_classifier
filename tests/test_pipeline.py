@@ -184,3 +184,38 @@ def test_start_refused_without_models(tmp_path):
     s = Settings.from_env(db_path=str(tmp_path / "x.db"), model_dir=str(tmp_path / "none"))
     with pytest.raises(FileNotFoundError, match="train.py"):
         Service(s)
+
+
+def _fault_csv(tmp_path, seed):
+    """3상 단락 하나가 든 3상 CSV (bytes)"""
+    import numpy as np
+    from pqsvc import io as IO
+    from pqsvc import synth
+    x, _ = synth.record3([0, 2, 0], snr=35, seed=seed)
+    p = tmp_path / f"f{seed}.csv"
+    IO.write_csv(str(p), np.round(x * np.sqrt(2) * 220, 3), 3840.0)
+    return {p.name: p.read_bytes()}
+
+
+@pytest.mark.parametrize("order", [("early", "late", "mid"), ("late", "mid", "early"), ("mid", "early", "late")])
+def test_repeat_count_independent_of_upload_order(tmp_path, trained_models, order):
+    """같은 변압기·같은 원인 이벤트 3건 (11-01, 11-10, 11-20). 어떤 순서로 올려도 반복 건수는 1, 2, 3."""
+    import datetime as dt
+    s = Settings.from_env(db_path=str(tmp_path / "pq.db"), report_dir=str(tmp_path / "rep"))
+    sv = Service(s, models=trained_models)
+    when = {"early": dt.datetime(2026, 11, 1), "mid": dt.datetime(2026, 11, 10), "late": dt.datetime(2026, 11, 20)}
+    seed = {"early": 1, "mid": 2, "late": 3}
+    for k in order:
+        sv.analyze(_fault_csv(tmp_path, seed[k]), meter="PQM-01", recorded_at=when[k], make_report=False)
+    evs = sv.store.events(cause="three_phase_fault")
+    assert len(evs) == 3
+    counts = [sv.store.current_evaluation(e["id"])["repeat_count"] for e in evs]     # 시각 순
+    assert counts == [1, 2, 3]
+    # 3건째(A 그룹 TR-1, 반복 3) 는 설비 단위 후보 우선 근거가 붙는다
+    last = sv.store.current_evaluation(evs[-1]["id"])["result"]["mitigation"]["basis"]
+    assert any("설비 단위" in b for b in last)
+    # 가운데 파일을 재분석으로 지우고 다시 넣어도 같은 값
+    sv.analyze(_fault_csv(tmp_path, 2), meter="PQM-01", recorded_at=when["mid"], reanalyze=True, make_report=False)
+    evs = sv.store.events(cause="three_phase_fault")
+    assert [sv.store.current_evaluation(e["id"])["repeat_count"] for e in evs] == [1, 2, 3]
+    sv.store.close()

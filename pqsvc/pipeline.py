@@ -83,7 +83,9 @@ class Service:
         if old and not reanalyze:
             log.info("이미 분석한 파일 sha=%s file_id=%s", w.sha256[:12], old["id"])
             return {"duplicate": True, "file": old, **self._file_result(old["id"])}
+        removed = []
         if old:
+            removed = self.store.events(file_id=old["id"])               # 지운 이벤트 뒤의 반복 건수도 줄어야 한다
             self.store.delete_file(old["id"])
 
         evs, summ = CL.classify_waveform(w, prof, self.models)
@@ -124,13 +126,60 @@ class Service:
             log.info("이벤트 id=%s sha=%s event=%s cause=%s status=%s", eid, w.sha256[:12], e.event, e.cause, e.status)
 
         self._evaluate_ids(ids, prof, emap, run_id)
+        refreshed = self._refresh_repeats([self.store.get_event(i) for i in ids] + removed, exclude=set(ids))
         reports = {}
         if make_report:
             for eid in ids:
                 reports[eid] = self.write_event_report(eid, waves.get(eid))
         log.info("분석 끝 sha=%s file_id=%s events=%d", w.sha256[:12], file_id, len(ids))
         return {"duplicate": False, "file": self.store.get_file(file_id), "run_id": run_id,
-                "summary": summ, "reports": reports, **self._file_result(file_id)}
+                "summary": summ, "reports": reports, "repeat_updated": refreshed, **self._file_result(file_id)}
+
+    def _refresh_repeats(self, changed: list[dict], exclude: set[int]) -> list[int]:
+        """이벤트가 새로 들어오거나 지워지면, 그 뒤 집계 기간 안의 같은 계통·같은 원인 이벤트의 반복 건수가 바뀐다.
+        건수가 실제로 바뀐 이벤트만, 그 이벤트의 현재 평가 프로파일로 다시 평가한다 (실행 종류 repeat_update).
+        → 파일을 올린 순서와 관계없이 DB 의 반복 건수가 같아진다."""
+        if not changed:
+            return []
+        windows = []
+        for pid in list_profiles():
+            try:
+                windows.append(load_profile(pid).operation.repeat_window_days)
+            except Exception:                                               # noqa: BLE001
+                pass
+        span = dt.timedelta(days=max(windows or [30]))
+        cand = {}
+        for c in changed:
+            t = dt.datetime.fromisoformat(c["occurred_at"])
+            for e in self.store.events(start=c["occurred_at"], end=(t + span).isoformat(),
+                                       transformer=c["transformer"] or "(구성 외)"):
+                if e["id"] in exclude or e["cause"] != c["cause"] or (not c["cause"] and e["event"] != c["event"]):
+                    continue
+                if not c["transformer"] and e["meter"] != c["meter"]:
+                    continue
+                cand[e["id"]] = e
+        todo = {}
+        for eid, e in cand.items():
+            cur = self.store.current_evaluation(eid)
+            if cur is None:
+                continue
+            try:
+                prof = load_profile(cur["profile_id"])
+            except Exception:                                               # noqa: BLE001
+                log.warning("반복 건수 갱신 건너뜀 event=%s — 프로파일 %s 를 읽지 못함", eid, cur["profile_id"])
+                continue
+            if self.store.count_repeat(e, prof.operation.repeat_window_days) != cur["repeat_count"]:
+                todo.setdefault(prof.profile_id, []).append(eid)
+        done = []
+        for pid, ids in todo.items():
+            prof, emap = self.profile(pid)
+            run_id = self.store.add_run("repeat_update", model_version=self.models.version, profile=prof.stamp(),
+                                        catalog_version=str(self.catalog.get("version")), detail={"event_ids": ids})
+            self._evaluate_ids(ids, prof, emap, run_id)
+            done += ids
+        if done:
+            log.info("반복 건수 갱신 events=%s", sorted(done))
+        return sorted(done)
 
     def _wave(self, w: IO.Waveform, e: CL.EventResult) -> dict:
         x2 = np.atleast_2d(w.x)
