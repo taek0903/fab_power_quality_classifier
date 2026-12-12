@@ -3,6 +3,10 @@
 전압 파형에서 전력품질 이벤트를 구분하는 분류 모델입니다.
 IEEE 1159의 이벤트 정의를 따라 파형을 생성하고 특징을 추출해 분류합니다.
 
+> **실무형 v1** — 연구 코드를 감싸, 계측기 파형 파일(CSV·COMTRADE)을 넣으면 이벤트를 분류하고 회사 기준 파일로 판정해
+> 근거가 달린 조치 후보를 붙이고 기록·보고서를 만드는 오프라인 서비스(API + 화면)를 만들었습니다.
+> → [실무형 v1 — 파형 파일 분석 서비스](#실무형-v1--파형-파일-분석-서비스)
+
 ---
 
 ## 왜 이 문제인가
@@ -428,6 +432,142 @@ harmonic            0    154    246      0      0
 
 ---
 
+## 실무형 v1 — 파형 파일 분석 서비스
+
+연구 코드를 고치지 않고 감싸서, 현장에서 쓰는 흐름으로 묶었습니다. 사내망에서 오프라인으로 동작합니다.
+
+```
+파일 입력 (CSV / COMTRADE)
+  → 표준화 (64 샘플/주기 재표본화, pu 변환, 채널 매핑)
+  → 이벤트 구간 검출 (반주기 이동 실효값, 잡음 보정, 프로파일 임계값)
+  → 분류  ① 단상 이벤트 (적응 임계값 규칙 + RF)   ② 3상 원인 (규칙 + RF, 3상·20주기 이상일 때)
+  → 판정 상태 confirmed / uncertain
+  → 기준 프로파일 평가 (허용 곡선 안쪽·바깥·규정 없음, 여유)
+  → 조치 후보 (조치 목록 매칭, 우선순위 조정)
+  → 저장 (SQLite) → 보고서 (이벤트별 HTML, 기간 요약 CSV)
+```
+
+### 빠른 시작
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate                 # Linux·macOS: source .venv/bin/activate
+pip install -r requirements.txt
+
+python scripts/validate_config.py      # 기준 파일 검증 (조치 목록·프로파일·설비 구성)
+python scripts/train.py                # RF 학습 → models/ (약 20초, 서비스는 읽기만 한다)
+python -m pytest                       # 전체 테스트
+
+uvicorn pqsvc.api:app --port 8000      # API — 문서: http://localhost:8000/docs
+streamlit run app.py                   # 화면 — ⑤ 파일 분석, ⑥ 기준·조치 관리
+```
+
+예시 입력은 `examples/`에 있습니다 (합성 파형, `python scripts/make_examples.py`로 다시 만들 수 있음).
+
+```bash
+curl -F files=@examples/pq3_slg_recloser_ascii.cfg -F files=@examples/pq3_slg_recloser_ascii.dat \
+     -F meter=PQM-01 -F equipment_tripped=true http://localhost:8000/analyze
+```
+
+설정은 환경 변수로 바꿉니다 (`.env.example`). 원시 파형은 기본으로 저장하지 않고, 로그에는 파일 해시·이벤트 id·판정만 남깁니다.
+Streamlit 사용 통계 전송은 `.streamlit/config.toml`에서 꺼 두었습니다.
+
+### 회사 기준 파일 — 세 층
+
+`config/profiles/*.yaml` 하나가 회사 기준 파일입니다. IEEE 1159 기본값은 코드에 두지 않고 `ieee1159_default.yaml`에 있습니다.
+회사에 적용할 때는 이 파일을 복사해 사내 기준으로 고칩니다. 로딩할 때 검증하고, 틀리면 몇째 줄 어느 항목이 왜 틀렸는지 한국어로 알려 줍니다.
+
+| 층 | 내용 | 바꾸면 |
+|---|---|---|
+| 1층 분류 | sag 0.9 / swell 1.1 / interruption 0.1 pu (IEEE 1159), THD 0.05 (자체 설정값), 최소 0.5주기, 잡음 보호대 z=3 | 다시 분석 |
+| 2층 허용 곡선 | SEMI F47-0706 수치 (원문 미포함). 회사가 ITIC·장비별 곡선을 추가 | 재평가 (분류 그대로) |
+| 3층 운영 | 반복 집계 기간, 판정 불확실 기준(SNR 하한·RF 확신도), 설비 구성 파일, 기본 곡선 | 재평가 (분류 그대로) |
+
+**설비 구성**(`equipment_map`)은 변압기를 기준 단위로 합니다 — 계측점 → 변압기 → 차단기 → 부하 그룹(우선순위 A/B/C, 곡선).
+보호 대상은 변압기가 아니라 그 아래 부하 그룹입니다. 보호 협조는 계산하지 않고, 담당자가 적은 메모·계전기 여자돌입 억제 여부를 그대로 보여 줍니다.
+변압기 계통별·원인별 노출 빈도는 도구가 DB에서 셉니다.
+
+모든 결과에 `profile_id`·`version`을 기록합니다. 프로파일을 바꿔 재평가하면 곡선·우선순위·조치만 다시 계산하고 분류는 그대로 둡니다.
+분석 때와 분류 임계값이 다른 프로파일로 재평가하면 "다시 분석하세요" 경고를 붙입니다.
+
+### 판정 상태
+
+다음 중 하나라도 해당하면 `uncertain`으로 표시하고 이유를 모두 적습니다. `uncertain` 이벤트에는 원인만 조건인 조치 항목을 내지 않습니다.
+
+- 계측 SNR이 하한(기본 15 dB) 미만 — 기록 전체의 잡음 바닥을 정격 전압 기준으로 잰 값. 근거: `results/adaptive_sweep.csv`에서 적응 규칙이 15 dB 0.961, 12 dB 0.931
+- 규칙과 RF의 판정이 다름 (단상·3상 각각)
+- RF 최고 확률이 기준(기본 0.6) 미만
+
+### 조치 후보
+
+`config/mitigation_catalog.yaml`(v0.2, 19항목·출처 23개)을 그대로 씁니다. 근거는 `docs/조치_문헌정리.md`에 있습니다.
+
+- 출력은 **검토 후보 — 최종 판단은 담당 엔지니어**입니다. 처방이 아닙니다.
+- 수치마다 종류(규격값·사례값·제조사값·논문값)를 함께 보여 줍니다. 출처가 없는 항목은 "작성자 판단"으로 표시합니다.
+- 우선순위 조정: 영향 그룹이 모두 C면 단계 1 이하만, A 그룹 + 같은 원인 반복이면 설비 단위 후보를 앞으로. 적용한 조정은 근거(`basis`)로 보여 줍니다.
+- 반복 건수는 이벤트 시각에서 거꾸로 집계 기간 안의 같은 변압기 계통·같은 원인 건수입니다. 이벤트가 들어오거나 지워지면 영향받는 뒤 이벤트를 자동으로 다시 평가하므로, 파일을 올린 순서와 관계없이 같은 값이 됩니다.
+- 담당자는 후보마다 채택·보류·해당 없음과 메모를 남길 수 있습니다 (목록 개선 근거).
+- 조치 목록에 출처 누락·없는 코드가 있으면 서비스가 시작되지 않습니다.
+
+### API
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| POST | `/analyze` | 파일 업로드 + profile_id·meter·equipment_tripped·affected_groups·breaker_tripped → 이벤트와 결과 |
+| GET | `/events` | 기간·변압기·유형·원인·상태 필터 |
+| GET | `/events/{id}` | 상세 (판정 이유, 곡선, 조치 후보, 담당자 판단, 평가 이력) |
+| GET | `/events/{id}/report` | 이벤트 HTML 보고서 |
+| PATCH | `/events/{id}/mitigations` | 담당자 판단 기록 |
+| POST | `/events/reevaluate` | 프로파일을 바꿔 2·3층 재평가 |
+| GET | `/summary`, `/summary.csv` | 이벤트 건수 표 (유형·원인별, 교차표 옵션), 기간 요약 CSV |
+| GET | `/units` | 변압기별 부하 그룹·우선순위·협조 메모·노출 빈도 |
+| GET | `/profiles` · POST `/profiles/validate` | 프로파일 목록·검증 |
+| GET | `/catalog`, `/health` | 조치 목록, 로딩 상태 |
+
+### 이번에 확인한 결과
+
+모두 이 저장소의 테스트·스크립트를 실행해서 얻은 값입니다. 합성 파형 기준이며 실측 데이터로 검증하지 않았습니다.
+
+**재현** — `ieee1159_default`로 돌린 판정이 연구 코드 판정과 레이블·근거 문장까지 같습니다 (단상 5개 SNR × 3방식, 3상 4개 SNR).
+적응 규칙(z=3) 정확도는 20 dB 0.9885, 15 dB 0.961로 `results/adaptive_sweep.csv`와 같고, 3상 원인 규칙은 20 dB 1.0으로 `results/cause_sweep.csv`와 같습니다.
+
+**이벤트 구간 검출** — 정상 기록(10 s × 10개)에서 40·25·20·15·12 dB 모두 오검출 0건.
+연구 코드 보호대 근사(√((σ²+σ⁴)/32))를 긴 기록에 그대로 쓰면 오검출이 많아, 검출 단계에서는 실측 흔들림과 맞는 √((2σ²+2σ⁴)/32)를 쓰고 THD에도 잡음 보호대를 두었습니다 (분류 단계는 연구 코드 그대로).
+검출률 — 단상은 유형별 200개, 3상은 원인별 100개 기록:
+
+| SNR | 단상 sag / swell / 정전 / 고조파 | 3상 원인 |
+|---|---|---|
+| 40 dB | 1.000 / 1.000 / 1.000 / 1.000 | 6종 모두 1.00 |
+| 20 dB | 0.965 / 0.980 / 1.000 / 1.000 | 전동기 기동 0.94, 비선형 부하 0.99, 나머지 1.00 |
+| 15 dB | 0.935 / 0.960 / 1.000 / 1.000 | 전동기 기동 0.85, 비선형 부하 0.88, 여자돌입 0.96, 나머지 1.00 |
+
+놓치는 것은 잡음 보호대보다 얕은 이벤트입니다. 이벤트마다 실제로 쓴 보호대를 기록합니다.
+
+**RF 모델** (`scripts/train.py`, 독립 시험 세트 seed 2) — 단상 40/30/20/15/12 dB: 0.991 / 0.992 / 0.991 / 0.967 / 0.707,
+3상: 1.0 / 1.0 / 0.9986 / 0.9857 / 0.8914. 12 dB는 학습 범위(40–15 dB) 밖입니다. 학습할 때마다 `models/metadata.json`에 다시 기록됩니다.
+
+**예시 파일** — 3상 CSV(전동기 기동·여자돌입), COMTRADE ASCII 7,680 Hz(1선 지락·재폐로), COMTRADE BINARY(3상 단락·비선형 부하), 단상 CSV(강하·정전·상승·고조파)에서
+원인 6종과 유형 4종이 모두 맞았고, BINARY의 비선형 부하 1건만 단상 규칙(고조파)과 RF(정상)가 갈려 `uncertain`이었습니다.
+`example_site`로 재평가하면 분류 10건은 그대로이고, 단상 강하 1건이 F47 안쪽에서 장비 곡선 바깥으로 바뀌며 조치 후보가 달라졌습니다.
+
+### 실무형 v1의 한계
+
+- 합성 파형으로 만들고 검증했습니다. 1차 선별 도구이며 진단이 아닙니다.
+- 연구 데이터의 SNR은 이벤트 파형 자체의 전력 기준이라, 같은 "15 dB"라도 순간정전 파형은 실제 계측보다 잡음이 작습니다. 실제 15 dB 기록의 정전을 단상 RF가 강하로 보는 경우가 있고, 판정 상태가 이를 `uncertain`으로 잡습니다.
+- 3상 비선형 부하의 고조파는 단상 학습 데이터보다 작아 단상 RF 확신도가 낮게 나올 수 있습니다.
+- 9주기보다 긴 이벤트는 RF 학습 범위 밖입니다 (결과에 참고로 표시).
+- 동시 요청은 하나의 DB 연결에서 차례로 처리합니다 (분석 계산 중에도 조회 요청은 받음).
+
+### 다음 단계 (v1에서 하지 않음)
+
+- Docker·docker-compose 배포
+- 동시성 확장 — SQLite WAL·요청별 연결, 분석 계산 병렬화, 워커 여러 개
+- 계측기 실시간 수집, 로그인·권한, 여러 사업장, 알림(메일·메신저) 발송, 설비 알람·계전기 이벤트 자동 연동 (지금은 정지 그룹·차단기 동작을 사람이 입력)
+- 조치 목록 화면 편집 (지금은 파일로)
+- 실측 데이터로 검증, 회복 급준도 잡음 보정, 이중 지점 계측
+
+---
+
 ## 데이터
 
 실계통에서 라벨링된 전력품질 이벤트 데이터는 공개된 것이 거의 없습니다.
@@ -458,9 +598,34 @@ features3.py          [연장 3] 3상 특징 13개
 cause_rule.py         [연장 3] 원인 판정 규칙
 exp_cause.py          [연장 3] 실험 → results/, graphs/04_cause/
 
-app.py                분석 도구 화면 (Streamlit)
-monitor/core.py       분석 도구 계산부
+app.py                분석 도구 화면 (Streamlit) — ①–④ 연구 도구, ⑤⑥ 실무형 v1
+monitor/core.py       분석 도구 계산부 (①–④)
+monitor/mitigation.py 조치 후보 매칭 (조치 목록 v0.2)
 requirements.txt
+
+pqsvc/                [실무형 v1] 연구 코드를 감싸는 서비스
+  io.py               CSV·COMTRADE 읽기, 재표본화, pu 변환
+  detect.py           이벤트 구간 검출
+  rules.py            연구 규칙과 같은 판정 (임계값은 프로파일에서)
+  classify.py         1층 분류 + 판정 상태 (confirmed / uncertain)
+  profile.py          기준 프로파일 검증, 허용 곡선 평가
+  units.py            설비 구성 (변압기 기준 단위)
+  judge.py            2·3층 평가 + 조치 후보 연결
+  models.py           RF 학습·읽기
+  store.py            SQLite, 이벤트 건수 표
+  pipeline.py         서비스 (analyze / reevaluate / 조회)
+  report.py           이벤트 HTML, 기간 요약 CSV
+  api.py, schemas.py  FastAPI
+  ui.py               화면 ⑤⑥
+config/
+  profiles/           기준 프로파일 (ieee1159_default, example_site)
+  equipment_map.example.yaml   설비 구성 예시
+  mitigation_catalog.yaml      조치 후보 목록 v0.2 (19항목, 출처 23개)
+  channels.yaml       입력 채널 매핑
+scripts/              train.py (모델 학습), make_examples.py (예시 파일), validate_config.py (기준 파일 검증)
+examples/             합성 예시 입력 (CSV, COMTRADE ASCII·BINARY)
+tests/                pytest
+.github/workflows/    CI
 
 results/              연장 실험 결과 CSV
 graphs/
@@ -472,13 +637,9 @@ graphs/
 docs/
   PROJECT_NOTES.md                         전체 요약 — 이 문서만 봐도 프로젝트 파악 가능
   DETECTION_AND_MITIGATION.md              판별 방법 및 대응 방안
-  전력품질_이벤트분류_프로젝트_기술노트.md  면접 대비 기술노트
-  프로젝트_숙지노트.md / 두_방식_비교_정리.md / 혼동행렬_추가검증.md
   선행연구_비교분석.md                     논문 3편과 결과 비교
   EXTENSION_NOTES.md                       연장 1·2·3과 분석 도구
-portfolio/
-  임진택_포트폴리오_전력품질이벤트분류_v1.pdf   원본 (14쪽)
-  임진택_포트폴리오_전력품질이벤트분류_v2.pdf   12장 선행연구 비교 추가, 계산식 수식화 (16쪽)
+  조치_문헌정리.md                          조치 후보 목록의 문헌 근거와 설계
 ```
 
 ### 실행
@@ -492,8 +653,10 @@ python exp_adaptive.py  # 연장 1 (약 1분)
 python exp_mixed_snr.py # 연장 2 (약 15초)
 python exp_cause.py     # 연장 3 (약 15초)
 
-streamlit run app.py    # 분석 도구
+streamlit run app.py    # 분석 도구 (①–④, 실무형 v1 ⑤⑥ 은 먼저 python scripts/train.py)
 ```
+
+실무형 v1 실행 절차는 위의 [빠른 시작](#빠른-시작)을 보세요.
 
 ---
 

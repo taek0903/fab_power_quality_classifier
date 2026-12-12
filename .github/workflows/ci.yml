@@ -1,0 +1,40 @@
+# push·PR 마다: 기준 파일 검증 → 모델 학습 → 전체 테스트
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 패키지 설치
+        run: pip install -r requirements.txt
+
+      - name: 기준 파일 검증 (조치 목록·프로파일·설비 구성)
+        run: python scripts/validate_config.py
+
+      - name: 모델 학습 (검증 정확도 포함)
+        run: python scripts/train.py
+
+      - name: 테스트
+        run: python -m pytest -q
+
+      - name: 모델 메타데이터 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-metadata
+          path: models/metadata.json
+          if-no-files-found: ignore
