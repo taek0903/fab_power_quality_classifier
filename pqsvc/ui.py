@@ -56,10 +56,11 @@ def _filters(svc, key: str, emap: dict) -> dict:
 
 
 def _fmt_table(df: pd.DataFrame) -> pd.DataFrame:
+    """표시용 — 소수 3자리, 값이 없는 칸(그 유형이 0건)은 '—'"""
     out = df.copy()
     for c in out.columns:
         if out[c].dtype.kind == "f":
-            out[c] = out[c].round(3)
+            out[c] = [("—" if pd.isna(v) else f"{v:,.3f}".rstrip("0").rstrip(".")) for v in out[c]]
     return out
 
 
@@ -98,7 +99,7 @@ def show_tab5(svc):
         groups = [ld["group"] for ld in emap["transformers"][tr].get("loads", [])] if tr else []
         c = st.columns(3)
         tripped = c[0].checkbox("장비 정지 보고", key="trip5")
-        affected = c[1].multiselect("정지 보고된 부하 그룹", groups, key="grp5",
+        affected = c[1].multiselect("정지 보고된 부하 그룹", groups, key="grp5", placeholder="멈춘 그룹 선택 (모르면 비움)",
                                     help="비우면 변압기 아래 전체의 최고 우선순위로 판단합니다") if groups else []
         breaker = c[2].checkbox("변압기 차단기 동작", key="cb5")
         c = st.columns(3)
@@ -175,20 +176,23 @@ def _wave_chart(wave, e):
     t = wave["t0_s"] + np.arange(x.shape[1]) / wave["fs"]
     ph = list(wave["phases"])
     wf = pd.DataFrame({"시각 (s)": np.tile(t, len(ph)), "전압 (pu)": x.reshape(-1), "상": np.repeat(ph, x.shape[1])})
-    band = alt.Chart(pd.DataFrame({"s": [e["start_s"]], "e": [e["end_s"]]})).mark_rect(color="#fbd38d", opacity=0.35).encode(x="s:Q", x2="e:Q")
+    xs = alt.Scale(domain=[float(t[0]), float(t[-1])], zero=False)
+    X = alt.X("시각 (s):Q", title="기록 시작부터 시각 (s)", scale=xs)
+    band = alt.Chart(pd.DataFrame({"시각 (s)": [e["start_s"]], "끝": [e["end_s"]]})).mark_rect(
+        color="#fbd38d", opacity=0.35).encode(x=X, x2="끝:Q")
     dom = [p for p in PH if p in ph]
     col = alt.Color("상:N", scale=alt.Scale(domain=dom, range=[PH[p] for p in dom]))
-    a = band + alt.Chart(wf).mark_line(strokeWidth=1).encode(x="시각 (s):Q", y="전압 (pu):Q", color=col).properties(height=180)
+    a = band + alt.Chart(wf).mark_line(strokeWidth=1).encode(x=X, y="전압 (pu):Q", color=col).properties(height=180)
     rr = []
     for i, p in enumerate(ph):
         r = AR.moving_rms(x[i], 32)
         rr.append(pd.DataFrame({"시각 (s)": t[16:16 + len(r)], "실효값 (pu)": r, "상": p}))
     rd = pd.concat(rr)
     th = e.get("class_thresholds") or {}
-    rules = alt.Chart(pd.DataFrame({"y": [th.get("sag_pu", 0.9), th.get("swell_pu", 1.1)]})).mark_rule(
-        strokeDash=[4, 4], color="#718096").encode(y="y:Q")
-    b = band + alt.Chart(rd).mark_line(strokeWidth=1.4).encode(
-        x="시각 (s):Q", y=alt.Y("실효값 (pu):Q", scale=alt.Scale(zero=False)), color=col).properties(height=180) + rules
+    Y = alt.Y("실효값 (pu):Q", title="실효값 (pu)", scale=alt.Scale(zero=False))
+    rules = alt.Chart(pd.DataFrame({"실효값 (pu)": [th.get("sag_pu", 0.9), th.get("swell_pu", 1.1)]})).mark_rule(
+        strokeDash=[4, 4], color="#718096").encode(y=Y)
+    b = band + alt.Chart(rd).mark_line(strokeWidth=1.4).encode(x=X, y=Y, color=col).properties(height=180) + rules
     return a, b
 
 
@@ -223,7 +227,8 @@ def _detail(svc, eid: int):
     c[3].metric("계측 SNR", f"{e['snr_db']:.1f} dB")
     c[4].metric("대표 곡선", STATUS_KO.get(ev["primary_curve"]["status"], "—"),
                 f"{ev['primary_curve']['margin_pu']:+.3f} pu" if ev["primary_curve"]["margin_pu"] is not None else None)
-    c[5].metric("반복", f"{ev['repeat']['count']}건", f"최근 {ev['repeat']['window_days']}일", delta_color="off")
+    c[5].metric(f"반복 (최근 {ev['repeat']['window_days']}일)", f"{ev['repeat']['count']}건",
+                help="같은 변압기 계통에서 같은 원인으로 난 건수 (이 이벤트 포함)")
     for r in e["reasons"]:
         st.warning(f"판정 불확실 — {r}")
     for w in meta.get("warnings") or []:
@@ -327,8 +332,7 @@ def show_tab6(svc):
     h = svc.health()
     c = st.columns(4)
     c[0].metric("모델", h["model"]["version"])
-    c[1].metric("조치 목록", f"v{h['catalog']['version']}", f"항목 {h['catalog']['items']} · 출처 {h['catalog']['sources']}",
-                delta_color="off")
+    c[1].metric(f"조치 목록 (항목 {h['catalog']['items']} · 출처 {h['catalog']['sources']})", f"v{h['catalog']['version']}")
     c[2].metric("프로파일", f"{sum(v == 'ok' for v in h['profiles'].values())} / {len(h['profiles'])} 정상")
     c[3].metric("원시 파형 저장", "켜짐" if h["store_waveforms"] else "꺼짐")
 

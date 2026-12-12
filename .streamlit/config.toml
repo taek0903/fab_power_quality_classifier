@@ -4,3 +4,7 @@ gatherUsageStats = false
 
 [server]
 headless = true
+maxUploadSize = 50          # MB — API 업로드 상한(PQ_MAX_UPLOAD_MB)과 맞춤
+
+[client]
+toolbarMode = "viewer"      # 오른쪽 위 Deploy(외부 배포) 버튼 숨김

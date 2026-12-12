@@ -449,6 +449,8 @@ harmonic            0    154    246      0      0
 
 ### 빠른 시작
 
+> 처음 쓰는 분은 화면 그림으로 따라 하는 **[사용법 튜토리얼](docs/사용법_튜토리얼.md)**부터 보세요.
+
 ```bash
 python -m venv .venv
 .venv\Scripts\activate                 # Linux·macOS: source .venv/bin/activate
@@ -640,6 +642,7 @@ docs/
   선행연구_비교분석.md                     논문 3편과 결과 비교
   EXTENSION_NOTES.md                       연장 1·2·3과 분석 도구
   조치_문헌정리.md                          조치 후보 목록의 문헌 근거와 설계
+  사용법_튜토리얼.md, tutorial/            실무형 v1 사용법 (화면 그림)
 ```
 
 ### 실행
