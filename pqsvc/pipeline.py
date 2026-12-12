@@ -76,7 +76,9 @@ class Service:
     def analyze(self, files: dict[str, bytes], profile_id: str | None = None, meter: str | None = None,
                 equipment_tripped: bool = False, affected_groups: list[str] | None = None,
                 breaker_tripped: bool = False, v_nominal_rms: float | None = None,
-                recorded_at: dt.datetime | None = None, reanalyze: bool = False, make_report: bool = True) -> dict:
+                recorded_at: dt.datetime | None = None, reanalyze: bool = False, make_report: bool = True,
+                keep_waves: bool = False) -> dict:
+        """keep_waves=True 면 결과에 이벤트 구간 파형(메모리)을 넣는다 — 화면 표시용. DB 에는 넣지 않는다."""
         prof, emap = self.profile(profile_id)
         w = IO.read_any(files, cfg=self.channels, v_nominal_rms=v_nominal_rms)
         old = self.store.find_file(w.sha256, meter)
@@ -133,7 +135,8 @@ class Service:
                 reports[eid] = self.write_event_report(eid, waves.get(eid))
         log.info("분석 끝 sha=%s file_id=%s events=%d", w.sha256[:12], file_id, len(ids))
         return {"duplicate": False, "file": self.store.get_file(file_id), "run_id": run_id,
-                "summary": summ, "reports": reports, "repeat_updated": refreshed, **self._file_result(file_id)}
+                "summary": summ, "reports": reports, "repeat_updated": refreshed,
+                **({"waves": waves} if keep_waves else {}), **self._file_result(file_id)}
 
     def _refresh_repeats(self, changed: list[dict], exclude: set[int]) -> list[int]:
         """이벤트가 새로 들어오거나 지워지면, 그 뒤 집계 기간 안의 같은 계통·같은 원인 이벤트의 반복 건수가 바뀐다.

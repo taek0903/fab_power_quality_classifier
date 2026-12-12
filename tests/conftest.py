@@ -20,13 +20,20 @@ def th_default():
 
 
 @pytest.fixture(scope="session")
-def trained_models(tmp_path_factory):
-    """models/ 에 학습된 모델이 있으면 읽고, 없으면(CI 등) 임시 폴더에 학습한다 (약 20초)."""
+def trained_model_dir(tmp_path_factory):
+    """학습된 모델 폴더. models/ 에 있으면 그것, 없으면(CI 등) 임시 폴더에 학습한다 (약 20초)."""
     from pqsvc import models
-    try:
-        return models.load()
-    except FileNotFoundError:
-        return models.train(str(tmp_path_factory.mktemp("models")), validate=False)
+    if os.path.exists(os.path.join(models.MODEL_DIR, "metadata.json")):
+        return models.MODEL_DIR
+    d = str(tmp_path_factory.mktemp("models"))
+    models.train(d, validate=False)
+    return d
+
+
+@pytest.fixture(scope="session")
+def trained_models(trained_model_dir):
+    from pqsvc import models
+    return models.load(trained_model_dir)
 
 
 @pytest.fixture(scope="session")

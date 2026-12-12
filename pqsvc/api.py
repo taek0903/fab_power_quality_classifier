@@ -16,6 +16,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
+from starlette.concurrency import run_in_threadpool
 
 from . import schemas as SC
 from .pipeline import Service
@@ -107,10 +108,12 @@ def create_app(service: Service | None = None) -> FastAPI:
             blobs[f.filename or "upload"] = b
         groups = [g.strip() for x in affected_groups for g in x.split(",") if g.strip()]
         try:
-            r = s.analyze(blobs, profile_id=profile_id, meter=meter or None, equipment_tripped=equipment_tripped,
-                          affected_groups=groups, breaker_tripped=breaker_tripped, v_nominal_rms=v_nominal_rms,
-                          recorded_at=recorded_at.replace(tzinfo=None) if recorded_at else None,
-                          reanalyze=reanalyze, make_report=make_report)
+            # 분석은 CPU 를 쓰는 동기 작업 → 스레드 풀에서 돌려 그동안 다른 요청(조회 등)을 막지 않는다
+            r = await run_in_threadpool(
+                s.analyze, blobs, profile_id=profile_id, meter=meter or None, equipment_tripped=equipment_tripped,
+                affected_groups=groups, breaker_tripped=breaker_tripped, v_nominal_rms=v_nominal_rms,
+                recorded_at=recorded_at.replace(tzinfo=None) if recorded_at else None,
+                reanalyze=reanalyze, make_report=make_report)
         except Exception as e:                                              # noqa: BLE001
             _err(e)
         r["reports"] = {k: os.path.relpath(v) for k, v in r.get("reports", {}).items()}

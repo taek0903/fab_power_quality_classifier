@@ -3,6 +3,7 @@
 
 실행: streamlit run app.py
 기능  ① 파형 판정   ② 이벤트 로그   ③ 잡음 내성 분석   ④ 3상 원인 분류
+      ⑤ 파일 분석   ⑥ 기준·조치 관리   (실무형 v1 — pqsvc 서비스를 부른다. 먼저 python scripts/train.py)
 주의  IEEE 1159 파라메트릭 합성 데이터로 만들고 검증한 도구다. 실계통 라벨 데이터로 검증하지 않았으므로
       '진단'이 아니라 '1차 선별' 도구다. 학습 모델은 합성 데이터(혼합 SNR 40–15 dB)로 학습했다.
 """
@@ -20,6 +21,13 @@ PH = {"a": "#257de0", "b": "#f47230", "c": "#00b894"}
 
 
 # ── 캐시 ───────────────────────────────────────────────────
+@st.cache_resource(show_spinner="분석 서비스 시작 중… (모델·기준 프로파일·조치 목록 검증)")
+def service():
+    """실무형 v1 서비스 (⑤⑥ 탭). 실패하면 예외 → 해당 탭에 이유를 보여 준다."""
+    from pqsvc.pipeline import Service
+    return Service()
+
+
 @st.cache_resource(show_spinner="단상 분류 모델 학습 중… (혼합 SNR, 약 3초)")
 def model1():
     return C.train_single()
@@ -85,7 +93,8 @@ st.title("전력품질 이벤트 분석")
 st.caption("IEEE 1159 기반 **분석 프로토타입** — 합성 데이터로 만들고 검증했으므로 진단이 아니라 1차 선별용이다. "
            "세 가지 판정(규칙 고정 / 규칙 적응 / 랜덤 포레스트)을 나란히 보여주고, 판정이 갈리면 그 이유를 보여준다.")
 
-tab1, tab2, tab3, tab4 = st.tabs(["① 파형 판정", "② 이벤트 로그", "③ 잡음 내성 분석", "④ 3상 원인 분류"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["① 파형 판정", "② 이벤트 로그", "③ 잡음 내성 분석", "④ 3상 원인 분류",
+                                              "⑤ 파일 분석", "⑥ 기준·조치 관리"])
 
 # ── ① 파형 판정 ─────────────────────────────────────────────
 def show_tab1():
@@ -289,6 +298,22 @@ def show_tab4():
         tooltip=["원인", alt.Tooltip("확률:Q", format=".1%")]).properties(height=320), width="stretch")
 
 
-for _tab, _fn in [(tab1, show_tab1), (tab2, show_tab2), (tab3, show_tab3), (tab4, show_tab4)]:
+# ── ⑤⑥ 실무형 v1 — 판정은 서비스(pqsvc)가 한다 ──────────────────
+def _with_service(fn):
+    def run():
+        try:
+            svc = service()
+        except Exception as e:                       # noqa: BLE001
+            st.error(f"분석 서비스를 시작하지 못했습니다 — {e}")
+            st.caption("모델이 없으면 `python scripts/train.py` 를 먼저 실행하세요. 조치 목록·프로파일 오류면 메시지의 줄을 고치세요.")
+            return
+        fn(svc)
+    return run
+
+
+from pqsvc import ui as UI  # noqa: E402
+
+for _tab, _fn in [(tab1, show_tab1), (tab2, show_tab2), (tab3, show_tab3), (tab4, show_tab4),
+                  (tab5, _with_service(UI.show_tab5)), (tab6, _with_service(UI.show_tab6))]:
     with _tab:
         _fn()

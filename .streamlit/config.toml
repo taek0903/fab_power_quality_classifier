@@ -1,0 +1,6 @@
+# 사내망 오프라인 동작 — Streamlit 사용 통계 전송 끔 (기본값은 켜짐 = 외부 통신)
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true
