@@ -13,11 +13,20 @@ env/
 .DS_Store
 Thumbs.db
 
-# 개인 노트/초안 (업로드 제외)
+# 개인 노트/초안 (업로드 제외) — 폴더 위치와 관계없이 제외된다
 AI_ABILITY_DRAFT_v3.md
 AI_ABILITY_DRAFT_v5.md
 HANDOFF.md
 두_방식_비교_정리.md
 프로젝트_숙지노트.md
 혼동행렬_추가검증.md
+전력품질_이벤트분류_프로젝트_기술노트.md
 SEMICONDUCTOR_UTILITY_NOTES.md
+
+# 포트폴리오 PDF (이름 등 개인 정보 포함 — 공개하려면 이 줄을 지운다)
+portfolio/
+
+# 실무형 v1 실행 중 생기는 파일
+data/
+models/*.joblib
+.env

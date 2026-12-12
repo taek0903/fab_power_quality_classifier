@@ -1,0 +1,35 @@
+# ─────────────────────────────────────────────────────────────
+# 설비 구성 예시 (equipment_map)  — 기준 프로파일 운영층에 들어갈 내용
+#
+# 기준 단위는 변압기다.
+#   계측점(meter) → 변압기(TR) → 차단기(CB) → 하위 부하 그룹(loads)
+# 이벤트는 계측점으로 어느 변압기 계통인지 정하고,
+# 보호 대상과 우선순위는 그 아래 부하 그룹에 붙인다.
+#
+# 이 파일의 값은 모두 예시다. 회사 적용 시 담당자가 채운다.
+#   priority             : A (멈추면 손실이 가장 큼) / B / C
+#   relay_inrush_restraint: yes / no / unknown  (담당자 입력, 도구는 계산하지 않음)
+#   coordination_note    : 보호 협조 검토 내용 — 도구는 계산하지 않고 그대로 보여 준다
+# ─────────────────────────────────────────────────────────────
+
+transformers:
+  TR-1:
+    meter: PQM-01
+    breaker: CB-1
+    upstream: "22.9 kV 수전 A회선"
+    relay_inrush_restraint: unknown
+    coordination_note: "예시 — 상위 차단기와 협조 검토 일자·담당자 기입"
+    loads:
+      - {group: "노광·식각 장비", priority: A, curve: SEMI_F47}
+      - {group: "공조",           priority: B}
+      - {group: "조명·사무",      priority: C}
+
+  TR-2:
+    meter: PQM-02
+    breaker: CB-2
+    upstream: "22.9 kV 수전 B회선"
+    relay_inrush_restraint: yes
+    coordination_note: "예시"
+    loads:
+      - {group: "유틸리티 펌프",  priority: B}
+      - {group: "창고·조명",      priority: C}

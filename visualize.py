@@ -28,7 +28,7 @@ CLASS_NAMES = [CLASSES[i][0] for i in sorted(CLASSES)]
 # 1. 이벤트별 파형
 # ──────────────────────────────────────────────
 
-def plot_waveforms(path="waveforms.png"):
+def plot_waveforms(path="graphs/01_base/waveforms.png"):
     rng = np.random.default_rng(SEED)
     fig, axes = plt.subplots(5, 1, figsize=(10, 11), sharex=True)
 
@@ -50,7 +50,7 @@ def plot_waveforms(path="waveforms.png"):
 # 2. 이동 실효값 궤적
 # ──────────────────────────────────────────────
 
-def plot_rms(path="rms.png"):
+def plot_rms(path="graphs/01_base/rms.png"):
     """실효값만으로 어디까지 구분되는지 보여준다.
     고조파 왜형은 정상과 궤적이 같아 실효값으로는 갈리지 않는다."""
     X, y = make_dataset(n_per_class=1, snr_db=40, seed=SEED)
@@ -80,7 +80,7 @@ def _spectrum(sig):
     return f, Y / Y.max()
 
 
-def plot_fft(path="fft_demo.png"):
+def plot_fft(path="graphs/01_base/fft_demo.png"):
     """고조파는 주파수 영역에서만 드러나고,
     순시전압강하는 진폭 급변 때문에 스펙트럼이 번진다는 점을 함께 보인다."""
     rng = np.random.default_rng(3)
@@ -132,7 +132,7 @@ def _draw_cm(ax, cm, title):
     return im
 
 
-def plot_confusion(path="confusion.png", snr_levels=(40, 20, 5)):
+def plot_confusion(path="graphs/01_base/confusion.png", snr_levels=(40, 20, 5)):
     """잡음 수준을 바꿔가며 두 방식의 혼동행렬을 나란히 놓는다.
     위쪽 줄이 오른쪽으로 갈수록 무너지는 것이 규칙 기반의 한계다."""
     fig, axes = plt.subplots(2, len(snr_levels), figsize=(13.5, 8.5))
@@ -160,7 +160,7 @@ def plot_confusion(path="confusion.png", snr_levels=(40, 20, 5)):
 # 5. 잡음 수준별 정확도 곡선
 # ──────────────────────────────────────────────
 
-def plot_snr_curve(path="snr_curve.png", snr_levels=(40, 30, 20, 15, 10, 5)):
+def plot_snr_curve(path="graphs/01_base/snr_curve.png", snr_levels=(40, 30, 26, 24, 23, 22, 20, 15, 10, 5)):
     acc_rule, acc_ml = [], []
 
     for snr in snr_levels:
@@ -185,6 +185,8 @@ def plot_snr_curve(path="snr_curve.png", snr_levels=(40, 30, 20, 15, 10, 5)):
 
 
 if __name__ == "__main__":
+    import os
+    os.makedirs("graphs/01_base", exist_ok=True)
     for name, fn in [("waveforms.png", plot_waveforms),
                      ("rms.png", plot_rms),
                      ("fft_demo.png", plot_fft),

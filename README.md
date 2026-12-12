@@ -379,7 +379,7 @@ harmonic            0    154    246      0      0
 단일 임계값이 아니라 여러 특징의 조합으로 판단하기 때문입니다.
 실효값 최솟값이 흔들려도 변동폭, 이벤트 지속 비율, 왜형률이 함께 작용됩니다.
 
-![confusion matrix](confusion.png)
+![confusion matrix](graphs/01_base/confusion.png)
 
 ### 특징 중요도
 
@@ -412,6 +412,22 @@ harmonic            0    154    246      0      0
 
 ---
 
+## 연장 — 잡음 적응 임계값 · 혼합 SNR 학습 · 3상 원인 분류 · 분석 도구
+
+선행연구 비교(`docs/선행연구_비교분석.md`)에서 나온 다음 단계 세 가지를 수행했습니다. 상세 결과는 `docs/EXTENSION_NOTES.md`에 있습니다.
+
+| 연장 | 한 일 | 핵심 결과 |
+|---|---|---|
+| 1. 잡음 적응 임계값 | 16~31차 칸으로 파형마다 잡음 바닥을 추정해 THD·실효값에서 빼고, 임계값에 보호대를 둠 (임계값 자체는 그대로) | 학습 없이 22dB 0.840 → 0.991, 18dB까지 RF와 같은 수준 |
+| 2. 혼합 SNR 학습 | 한 번 학습한 RF를 모든 SNR에서 같은 시험 세트로 평가 | 깨끗한 데이터만 학습한 RF는 20dB에서 0.77로 고정 규칙과 같이 무너짐. 혼합 학습 RF도 학습 범위 밖(12dB)에서 0.69 |
+| 3. 3상 원인 분류 | 1선 지락·3상 단락·전동기 기동·여자돌입·재폐로·비선형 부하 + 정상. 상별 실효값, 대칭분, 회복 급준도 | 규칙 18dB까지 99.9%. 15dB에서 직접 정한 임계값(회복 급준도·2차 고조파)이 먼저 무너짐 |
+
+**결론 수정** — "잡음이 크면 학습 모델"이 아니라 "현장 잡음이 학습 데이터 범위 안이면 학습 모델, 모르면 잡음 보정 규칙".
+
+분석 도구(`app.py`)는 ① 파형 판정 ② 이벤트 로그 ③ 잡음 내성 분석 ④ 3상 원인 분류 네 탭으로 구성됩니다. 화면은 `graphs/05_tool/`에 있습니다.
+
+---
+
 ## 데이터
 
 실계통에서 라벨링된 전력품질 이벤트 데이터는 공개된 것이 거의 없습니다.
@@ -426,28 +442,57 @@ harmonic            0    154    246      0      0
 ## 구성
 
 ```
-pq_signal.py                  이벤트 파형 생성기
-features.py                   특징 추출
-exp_window.py                 실효값 창 길이 비교 실험
-baseline.py                   규칙 기반 분류기
-classifier.py                 학습 기반 분류기 (랜덤 포레스트)
-evaluate.py                   두 방식 비교 평가
-visualize.py                  문서에 쓰인 그림 일괄 생성
+pq_signal.py          이벤트 파형 생성기 (단상)
+features.py           특징 추출
+exp_window.py         실효값 창 길이 비교 실험
+baseline.py           규칙 기반 분류기
+classifier.py         학습 기반 분류기 (랜덤 포레스트)
+evaluate.py           두 방식 비교 평가
+visualize.py          문서에 쓰인 그림 일괄 생성 → graphs/01_base/
 
-README.md                     프로젝트 개요, 발생 원인, 실험 결과
-DETECTION_AND_MITIGATION.md   판별 방법 및 대응 방안
-PROJECT_NOTES.md              전체 요약 — 이 문서만 봐도 프로젝트 파악 가능
+adaptive_rule.py      [연장 1] 잡음 바닥 추정, 잡음 보정 규칙
+exp_adaptive.py       [연장 1] 실험 → results/, graphs/02_adaptive/
+exp_mixed_snr.py      [연장 2] 실험 → results/, graphs/03_mixed_snr/
+pq3_signal.py         [연장 3] 3상 원인별 파형 생성
+features3.py          [연장 3] 3상 특징 13개
+cause_rule.py         [연장 3] 원인 판정 규칙
+exp_cause.py          [연장 3] 실험 → results/, graphs/04_cause/
+
+app.py                분석 도구 화면 (Streamlit)
+monitor/core.py       분석 도구 계산부
+requirements.txt
+
+results/              연장 실험 결과 CSV
+graphs/
+  01_base/            원래 실험 그림 (파형, 실효값, FFT, 혼동행렬, SNR 곡선)
+  02_adaptive/        연장 1
+  03_mixed_snr/       연장 2
+  04_cause/           연장 3
+  05_tool/            분석 도구 화면
+docs/
+  PROJECT_NOTES.md                         전체 요약 — 이 문서만 봐도 프로젝트 파악 가능
+  DETECTION_AND_MITIGATION.md              판별 방법 및 대응 방안
+  전력품질_이벤트분류_프로젝트_기술노트.md  면접 대비 기술노트
+  프로젝트_숙지노트.md / 두_방식_비교_정리.md / 혼동행렬_추가검증.md
+  선행연구_비교분석.md                     논문 3편과 결과 비교
+  EXTENSION_NOTES.md                       연장 1·2·3과 분석 도구
+portfolio/
+  임진택_포트폴리오_전력품질이벤트분류_v1.pdf   원본 (14쪽)
+  임진택_포트폴리오_전력품질이벤트분류_v2.pdf   12장 선행연구 비교 추가, 계산식 수식화 (16쪽)
 ```
 
 ### 실행
 
 ```bash
-python pq_signal.py     # 데이터 생성 확인
-python features.py      # 클래스별 특징 평균 출력
-python exp_window.py    # 창 길이 비교
-python baseline.py      # 규칙 기반 정확도
-python classifier.py    # 학습 모델 정확도 및 특징 중요도
-python evaluate.py      # 잡음 수준별 비교, 혼동행렬
+pip install -r requirements.txt
+
+python evaluate.py      # 원래 실험: 잡음 수준별 비교, 혼동행렬
+python visualize.py     # 원래 실험 그림
+python exp_adaptive.py  # 연장 1 (약 1분)
+python exp_mixed_snr.py # 연장 2 (약 15초)
+python exp_cause.py     # 연장 3 (약 15초)
+
+streamlit run app.py    # 분석 도구
 ```
 
 ---

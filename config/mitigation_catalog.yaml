@@ -1,0 +1,418 @@
+# ─────────────────────────────────────────────────────────────
+# 전력품질 이벤트 조치 후보 목록 (mitigation catalog)  v0.1 초안
+#
+# 이 파일은 "처방"이 아니라 "검토 후보 + 근거 + 적용 조건 + 현장 확인 항목"이다.
+# 어떤 장비를 보호할지, 비용 대비 효과, 보호 협조는 담당 엔지니어가 판단한다.
+#
+# 규칙
+#  - 모든 항목은 sources 의 출처 id 를 하나 이상 가진다.
+#    출처가 없는 항목은 source_kind: author 로 표시하고 "작성자 판단"으로 출력한다.
+#  - values 의 수치는 kind 로 구분한다
+#      standard     : 규격·표준에 적힌 값
+#      case         : 특정 설치 사례의 값 (일반화 금지)
+#      vendor       : 제조사 자료의 값
+#      paper        : 논문의 시뮬레이션·실험 값
+#  - 규격 원문은 옮기지 않는다. 수치와 출처만 적는다.
+#  - 가격은 넣지 않는다 (자료 시점이 오래돼 오해 소지). 비용은 level 로만 비교한다.
+#
+# level (비용·범위 단계)
+#   0 조사·운영   1 부품   2 장비 단위   3 설비·계통 단위
+#
+# v0.2 (2026-12-12)
+#   - 변압기를 기준 단위로: 이벤트는 계측점 → 변압기 계통으로 묶고,
+#     보호 대상(우선순위)은 그 아래 부하 그룹에 붙인다 (기준 프로파일 equipment_map)
+#   - 조건 추가: priority (부하 그룹 우선순위), breaker_tripped (변압기 차단기 동작)
+#   - M18 추가: 여자돌입 + 변압기 차단기 동작 → 계전기 여자돌입 억제 설정 확인
+#   - rules.priority 추가: A 그룹 + 반복이면 설비 단위 후보를 올리고, C 그룹만이면 0·1 단계만
+#
+# 이벤트 / 원인 코드는 분류기 출력과 같다
+#   event : normal, sag, swell, interruption, harmonic
+#   cause : slg_fault, three_phase_fault, motor_start, transformer_inrush,
+#           recloser_interruption, nonlinear_load
+# ─────────────────────────────────────────────────────────────
+
+version: "0.2"
+updated: "2026-12-12"
+disclaimer: "검토 후보이며 최종 판단은 담당 엔지니어가 한다. 수치는 출처의 조건에서만 유효하다."
+
+sources:
+  S01:
+    title: "Voltage Sag Ride-through Mitigation in Sequence by Increasing Cost"
+    publisher: "PG&E (Power Quality)"
+    kind: utility_guide
+    url: "https://www.pge.com/assets/pge/docs/contact-us/report-an-issue/Voltage_Sag_Ridethrough_Mitigation.pdf"
+  S02:
+    title: "Guide for the Design of Semiconductor Equipment to Meet Voltage Sag Immunity Standards (TT #99063760B-TR)"
+    publisher: "International SEMATECH"
+    year: 1999
+    kind: industry_report
+    url: "https://dev.smtnet.com/library/files/upload/Voltage-Sag.pdf"
+  S03:
+    title: "Premium Power Solutions"
+    publisher: "EC&M"
+    kind: trade_article
+    url: "https://www.ecmweb.com/power-quality-archive/premium-power-solutions"
+  S04:
+    title: "Dealing with Voltage Sags in Your Facility"
+    publisher: "EC&M"
+    kind: trade_article
+    url: "https://www.ecmweb.com/archive/dealing-voltage-sags-your-facility"
+  S05:
+    title: "IEEE 1668-2017 Recommended Practice for Voltage Sag and Short Interruption Ride-Through Testing for End-Use Electrical Equipment Rated Less than 1000 V"
+    publisher: "IEEE"
+    year: 2017
+    kind: standard
+    note: "개정 PAR 2024-09-26 승인 (1668-2017 대체 예정)"
+    url: "https://standards.ieee.org/ieee/1668/6798"
+  S06:
+    title: "SEMI Voltage Sag Workshop / Voltage Sag Immunity Task Force"
+    publisher: "SEMI"
+    kind: industry_body
+    url: "https://www.semi.org/en/event/voltage-sag-workshop-manufacturing-fabs"
+  S07:
+    title: "A review of voltage sag control measures and equipment in power systems"
+    authors: "L. Tang, Y. Han, P. Yang, C. Wang, A. S. Zalhaf"
+    publisher: "Energy Reports, vol. 8, pp. 207-216"
+    year: 2022
+    kind: paper
+    url: "https://doaj.org/article/32d9126a2fcf47308f3172a4389b80f6"
+  S08:
+    title: "Dynamic Voltage Restorer (DVR): A Comprehensive Review of Topologies, Power Converters, Control Methods, and Modified Configurations"
+    authors: "A. Moghassemi, S. Padmanaban"
+    publisher: "Energies 13(16), 4152"
+    year: 2020
+    kind: paper
+    url: "https://doi.org/10.3390/en13164152"
+  S09:
+    title: "Technology assessment for power quality mitigation devices - Micro-DVR case study"
+    authors: "B. Vairamohan et al."
+    publisher: "Electric Power Systems Research 81, 1215-1226"
+    year: 2011
+    kind: paper
+    url: "https://doi.org/10.1016/j.epsr.2011.01.014"
+  S10:
+    title: "Static transfer switch primer (EPRI TR-111697)"
+    publisher: "EPRI / Electrotek Concepts"
+    kind: industry_report
+    url: "https://www.osti.gov/biblio/355092"
+  S11:
+    title: "Static Transfer Switch: Ideal Solution Across a Spectrum of Applications"
+    publisher: "EC&M"
+    kind: trade_article
+    url: "https://www.ecmweb.com/power-quality-archive/static-transfer-switch-ideal-solution-across-spectrum-applications"
+  S12:
+    title: "Elimination of Transformer Inrush Currents by Controlled Switching, Part I/II"
+    authors: "J. H. Brunke, K. J. Fröhlich"
+    publisher: "IEEE PES Switchgear Committee"
+    kind: paper
+    url: "https://ewh.ieee.org/soc/pes/switchgear/presentations/tp_files/2003-1_Thu_13_Brunke.pdf"
+  S13:
+    title: "Point-on-Wave Closing Method to Reduce Transformer Inrush Current Used at Southern Peru Copper Corporation"
+    publisher: "50th Western Protective Relay Conference (SEL)"
+    year: 2023
+    kind: case_paper
+    url: "https://selinc.com/api/download/blt518e3ccf3fd5bfd5/?lang=en-us"
+  S14:
+    title: "Modeling and Mitigation of Transformer Inrush Currents (PhD thesis)"
+    authors: "S. G. Abdulsalam"
+    publisher: "University of Alberta"
+    kind: thesis
+    url: "https://era.library.ualberta.ca/items/22a52ecc-7d2a-4a0b-9b21-333881d1939e"
+  S15:
+    title: "How to select, apply VFDs: Medium-voltage motor-starting application tutorial"
+    publisher: "Control Engineering"
+    kind: trade_article
+    url: "https://www.controleng.com/articles/how-to-select-apply-vfds-medium-voltage-motor-starting-application-tutorial/"
+  S16:
+    title: "Soft Starters (IEEE TechNav topic)"
+    publisher: "IEEE"
+    kind: reference
+    url: "https://technav.ieee.org/topic/soft-starters/"
+  S17:
+    title: "Technical Note 060: Active front end drive versus active filter solutions"
+    publisher: "ABB"
+    year: 2021
+    kind: vendor_note
+    url: "https://library.e.abb.com/public/74ff1e10c3214d5fa4b9cccc421768c3/Technical_Note_060_Activefrontend_drive_versusactivefilter_solutions.pdf"
+  S18:
+    title: "Harmonic solutions: The mitigation and reduction of harmonics"
+    publisher: "Eaton"
+    kind: vendor_note
+    url: "https://www.eaton.com/us/en-us/products/controls-drives-automation-sensors/harmonics/harmonic-reduction-methods.html"
+  S19:
+    title: "IEEE 519-2022 Standard for Harmonic Control in Electric Power Systems"
+    publisher: "IEEE"
+    year: 2022
+    kind: standard
+    url: "https://technav.ieee.org/topic/power-harmonic-filters/"
+  S20:
+    title: "Voltage Swell from Recloser Operation"
+    publisher: "Power Monitors, Inc."
+    kind: vendor_note
+    url: "https://powermonitors.com/whitepapers/voltage-swell-from-recloser-operation/"
+  S22:
+    title: "Practical Experience in Setting Transformer Differential Inrush Restraint"
+    authors: "J. Schaefer (Florida Power & Light)"
+    publisher: "GE Grid Solutions (paper reprint)"
+    kind: utility_paper
+    url: "https://gevernova.com/grid-solutions/smartgrid/Aug07/Inrush_restraint.pdf"
+  S23:
+    title: "Low Second-Harmonic Content in Transformer Inrush Currents - Analysis and Practical Solutions for Protection Security"
+    authors: "S. Hodder, B. Kasztenny, N. Fischer, Y. Xia"
+    publisher: "40th Western Protective Relay Conference"
+    year: 2013
+    kind: paper
+    url: "https://selinc.com/api/download/102550"
+  S21:
+    title: "Voltage sags in industrial systems"
+    publisher: "IEEE Trans. Industry Applications 29(2) (Electrotek Concepts)"
+    year: 1993
+    kind: paper
+    url: "https://www.osti.gov/biblio/6307437"
+
+# ── 조치 후보 ────────────────────────────────────────────────
+# applies_to 의 키는 모두 AND 로 묶인다. 없는 키는 조건 없음.
+#   event / cause          : 목록 중 하나와 일치
+#   retained_pu_min        : 이벤트 최저 잔존전압(pu) ≥ 이 값일 때만
+#   duration_s_max         : 지속시간(s) ≤ 이 값일 때만
+#   curve                  : inside | outside  (기준 프로파일의 허용 곡선 대비 위치)
+#   equipment_tripped      : true 이면 "장비 정지가 보고된 경우"에만
+#   repeat_min             : 같은 원인 이벤트가 집계 기간 안에 n건 이상일 때만
+#                            (기간과 n 의 기본값은 현장이 정한다 — rules 참고)
+#   priority               : 영향받은 부하 그룹의 최고 우선순위가 목록 중 하나일 때만 (A/B/C)
+#   breaker_tripped        : true 이면 "해당 변압기 차단기가 동작한 경우"에만
+
+items:
+
+  - id: M00
+    title: "원인 확정 조사 (계측 기록 대조)"
+    level: 0
+    applies_to: {event: [sag, swell, interruption, harmonic]}
+    summary: "분류기의 원인 추정을 같은 시각의 다른 기록과 맞춰 본다. 조치 검토는 원인이 확인된 뒤에 한다."
+    site_checks:
+      - "같은 시각 다른 계측점(수전단·변전실·장비단) 기록"
+      - "전력회사 고장·재폐로 기록 (구외 원인 여부)"
+      - "구내 개폐·기동 이력 (전동기, 변압기 투입)"
+      - "정지·알람이 난 장비 목록과 시각"
+    source_kind: author
+    sources: []
+
+  - id: M01
+    title: "정지 장비의 순시전압강하 내성 사양 확인"
+    level: 0
+    applies_to: {event: [sag], curve: inside, equipment_tripped: true}
+    summary: "이벤트가 허용 곡선(예: SEMI F47) 안쪽인데 장비가 정지했다면, 장비가 사양을 만족하지 못했을 가능성이 크다. 장비 교체·구매 사양에 내성 요구를 넣는 근거가 된다."
+    values:
+      - {text: "SEMI F47 허용: 50% 잔존 50–200 ms, 70% 200–500 ms, 80% 500–1000 ms (50 ms 미만·1 s 초과는 규정 없음)", kind: standard, source: S01}
+      - {text: "IEEE 1668 은 실제 강하 데이터 기반 최소 내성 요구와 구매 사양 활용을 다룬다", kind: standard, source: S05}
+    site_checks:
+      - "해당 장비의 F47 인증서·시험 성적서 유무"
+      - "정지 원인이 주전원인지 제어전원인지"
+    sources: [S01, S05, S06]
+
+  - id: M02
+    title: "자동 재기동·작업 자동 저장 설정"
+    level: 1
+    applies_to: {event: [sag, interruption], equipment_tripped: true}
+    summary: "드라이브·제어기의 자동 재기동과 작업 자동 저장으로 정지 후 복구 시간을 줄인다. 이벤트 자체는 막지 못한다."
+    values:
+      - {text: "드라이브 자동 재기동: 30–60 s 대기, 보통 5회 재시도", kind: case, source: S01}
+    site_checks:
+      - "공정상 자동 재기동이 허용되는지 (안전·품질)"
+    sources: [S01]
+
+  - id: M03
+    title: "취약 부품 점검·교체 (EMO 릴레이, 전자접촉기, 제어용 직류전원)"
+    level: 1
+    applies_to: {event: [sag], retained_pu_min: 0.5, equipment_tripped: true}
+    summary: "장비 전체를 보호하기 전에, 가장 먼저 떨어지는 부품을 찾는다. 문헌상 가장 흔한 취약 부품은 EMO 릴레이, 다음이 전자접촉기, 그다음이 PLC 등 직류 로직 전원이다."
+    values:
+      - {text: "NEMA 기준 AC 접촉기 85%, DC 접촉기 80% 까지 유지 (그보다 깊으면 탈락 가능)", kind: standard, source: S01}
+      - {text: "릴레이 개방 5–15 ms", kind: case, source: S01}
+    site_checks:
+      - "정지 장비의 EMO 회로·접촉기 코일 전원(AC/DC)"
+      - "제어전원이 주전원과 같은 상에 물려 있는지"
+    sources: [S01, S02, S21]
+
+  - id: M04
+    title: "접촉기 코일 홀드인 장치"
+    level: 1
+    applies_to: {event: [sag], retained_pu_min: 0.25}
+    not_for: "순간정전 (잔존전압 15% 미만) — M05·M10 검토"
+    summary: "접촉기 코일을 강하 중에도 붙들어 두는 소형 장치. 깊은 강하·정전에는 효과가 없다."
+    values:
+      - {text: "15–25% 까지 유지, 15% 미만은 불가", kind: vendor, source: S01}
+    sources: [S01]
+
+  - id: M05
+    title: "제어전원(PLC·제어기) 소형 UPS"
+    level: 1
+    applies_to: {event: [sag, interruption]}
+    summary: "주회로가 아닌 제어전원만 보호해 정지 연쇄를 끊는다. 제어 계통만 대상이다."
+    site_checks:
+      - "보호할 제어전원 용량(VA)"
+      - "배터리 교체 주기 관리 주체"
+    sources: [S01]
+
+  - id: M06
+    title: "정전압 변압기(CVT, 철공진형)"
+    level: 2
+    applies_to: {event: [sag]}
+    not_for: "순간정전 — 에너지 저장이 없어 정전은 보상하지 못함"
+    summary: "단상 소용량 부하의 강하 보상. 용량에 여유를 두면 보상 범위가 넓어진다."
+    values:
+      - {text: "강하는 보상, 정전은 불가. 과대 용량 선정 시 유지 범위 증가", kind: case, source: S01}
+    sources: [S01, S02]
+
+  - id: M07
+    title: "인버터(ASD)·장비 내장 에너지 저장 / ride-through 옵션"
+    level: 2
+    applies_to: {event: [sag]}
+    summary: "드라이브 제조사의 순시전압강하 대응 옵션, 장비 전원부의 커패시터 보강 등 장비 안에서 해결한다. SEMATECH 는 장비 내장 설계와 전원 보상으로 내성을 크게 높일 수 있다고 정리한다."
+    site_checks:
+      - "드라이브 모델의 ride-through 파라미터 존재 여부"
+      - "장비 제조사 협의 가능 여부 (보증)"
+    sources: [S02, S04, S01]
+
+  - id: M08
+    title: "설비 단위 DVR (동적 전압 보상기)"
+    level: 3
+    applies_to: {event: [sag], cause: [slg_fault, three_phase_fault], retained_pu_min: 0.5}
+    not_for: "순간정전·잔존전압 50% 미만 — M09·M10 검토"
+    summary: "직렬로 부족한 전압만 주입해 강하를 보상한다. 강하가 주된 문제일 때 개별·그룹 부하용으로 많이 쓰인다."
+    values:
+      - {text: "미국 버지니아 웨이퍼 팹 10 MVA·12.47 kV DVR: 50%까지 30주기 보호", kind: case, source: S03}
+      - {text: "4 MVA 부하에 2 MVA DVR로 3상 50%까지 보상한 예", kind: case, source: S03}
+    site_checks:
+      - "보호 대상 부하 용량과 회로 구성"
+      - "해당 원인 이벤트의 연간 건수 (투자 검토 근거)"
+      - "설치 공간·수전 구성"
+    sources: [S03, S04, S08, S09]
+
+  - id: M09
+    title: "UPS (온라인 / 플라이휠 대기형)"
+    level: 3
+    applies_to: {event: [sag, interruption]}
+    summary: "에너지 저장으로 강하와 짧은 정전을 함께 보상한다. 플라이휠형은 배터리 유지보수 부담이 적다."
+    site_checks:
+      - "보호 대상 부하 용량, 필요한 유지 시간"
+      - "배터리/플라이휠 유지보수 체계"
+    sources: [S04, S03]
+
+  - id: M10
+    title: "중압 UPS (깊은 강하 + 정전이 함께 잦은 대규모 부하)"
+    level: 3
+    applies_to: {event: [sag, interruption], repeat_min: 2}
+    summary: "50% 이상 깊은 강하와 간헐적 정전을 함께 겪는 대규모 핵심 부하용. 오프라인형은 효율이 높다."
+    values:
+      - {text: "오프라인 중압 UPS: 완전 정전 최대 60 s 유지", kind: case, source: S03}
+    sources: [S03]
+
+  - id: M11
+    title: "정지형 절체 스위치(STS) / 이중 수전 고속 절체"
+    level: 3
+    applies_to: {event: [sag, interruption], cause: [slg_fault, three_phase_fault, recloser_interruption]}
+    summary: "독립된 두 전원이 있을 때, 장비가 영향을 받기 전에 건전한 쪽으로 옮긴다."
+    values:
+      - {text: "대체 전원으로 최소 4 ms 내 절체", kind: vendor, source: S11}
+    site_checks:
+      - "두 전원이 실제로 독립인지 (같은 상위 고장에 함께 강하하면 효과 없음)"
+      - "현재 절체 방식과 절체 시간"
+    sources: [S10, S11]
+
+  - id: M12
+    title: "대용량 전동기 기동 방식 변경 (소프트 스타터 / 인버터 기동)"
+    level: 2
+    applies_to: {cause: [motor_start]}
+    summary: "구내 원인. 기동 전류를 줄여 강하를 줄인다. 감전압 기동은 기동 토크가 전압의 제곱에 비례해 줄어드므로 부하 토크 확인이 필요하다. 속도 제어가 필요 없으면 소프트 스타터, 필요하면 인버터가 일반적 선택이다."
+    values:
+      - {text: "감전압 기동 시 기동 토크 ∝ 전압²", kind: paper, source: S15}
+    site_checks:
+      - "기동 강하를 낸 전동기 식별 (시각·용량)"
+      - "부하 기동 토크 요구"
+      - "기동 시간대 분산 가능 여부"
+    sources: [S15, S16]
+
+  - id: M13
+    title: "변압기 제어 투입 (point-on-wave)"
+    level: 3
+    applies_to: {cause: [transformer_inrush]}
+    summary: "차단기 투입 시점을 전압 위상에 맞춰 여자돌입을 줄인다. 잔류자속 등으로 완전 제거는 어려울 수 있다."
+    site_checks:
+      - "투입 차단기의 상별 독립 조작 가능 여부"
+      - "투입 직후 강하를 겪은 민감 부하"
+    sources: [S12, S13]
+
+  - id: M14
+    title: "변압기 순차 상 투입 + 중성점(직렬) 저항"
+    level: 2
+    applies_to: {cause: [transformer_inrush]}
+    summary: "상을 순서대로 투입하고 저항을 써서 돌입 전류를 줄이는 방법."
+    values:
+      - {text: "돌입 전류 크기 80–90% 감소 (적용 조건에 따라)", kind: paper, source: S14}
+    site_checks:
+      - "변압기 결선과 접지 방식"
+    sources: [S14]
+
+  - id: M15
+    title: "고조파 대책 (수동 필터 / 능동 필터 / AFE 드라이브)"
+    level: 2
+    applies_to: {event: [harmonic], cause: [nonlinear_load]}
+    summary: "분산형(드라이브마다 수동 필터·다펄스·AFE)과 집중형(능동 필터 한 곳) 중 먼저 고른다. 수동 필터는 주요 차수(보통 5차) 위주, 능동 필터·AFE 는 광대역."
+    values:
+      - {text: "수동 필터 전류 THD < 15%, 능동 필터·AFE 전류 THD < 3%", kind: vendor, source: S18}
+      - {text: "IEEE 519 은 PCC 에서의 전압·전류 왜곡 한계를 정한다", kind: standard, source: S19}
+    site_checks:
+      - "PCC 기준 TDD·개별 차수 측정"
+      - "진상 콘덴서와의 공진 여부"
+      - "3차(영상분) 비중이 크면 중성선 전류"
+    sources: [S17, S18, S19]
+
+  - id: M16
+    title: "건전상 과전압(스웰) 확인 — 접지 방식·과전압 내성"
+    level: 0
+    applies_to: {event: [swell]}
+    summary: "1선 지락 시 접지 기준이 약한 계통에서는 건전상 전압이 올라갈 수 있다. 스웰이 반복되면 계통 접지 방식과 과전압에 약한 기기를 확인한다."
+    site_checks:
+      - "해당 계통의 접지 방식 (비접지·저항접지 등)"
+      - "서지 보호기·콘덴서 등 과전압 취약 기기"
+    sources: [S20]
+
+  - id: M17
+    title: "공급측 협의 (재폐로·보호 협조, 수전 구성)"
+    level: 3
+    applies_to: {cause: [slg_fault, three_phase_fault, recloser_interruption], repeat_min: 2}
+    summary: "구외 원인이 반복되면 전력회사와 고장 기록·재폐로 설정·수전 구성을 협의한다. 대책은 공급측·수용가측·장비 제조사측으로 나뉜다."
+    site_checks:
+      - "이벤트 목록(시각·깊이·지속시간) 정리본"
+      - "수전 회선과 상위 변전소 구성"
+    sources: [S07]
+
+  - id: M18
+    title: "변압기 계전기 여자돌입 억제(2고조파) 설정 확인"
+    level: 0
+    applies_to: {cause: [transformer_inrush], breaker_tripped: true}
+    summary: "여자돌입 전류는 차동 계전기에 내부 고장처럼 보일 수 있어, 억제가 맞지 않으면 차단기가 불필요하게 동작한다. 투입 직후 변압기 차단기가 떨어졌다면 먼저 억제 설정을 확인한다. 설정 변경은 보호 협조 담당자가 판단한다."
+    values:
+      - {text: "2고조파 억제의 통상 설정은 기본 전류의 20% (제조사 기본값), 운전 조건에 따라 2고조파가 5%까지 낮아질 수 있음", kind: case, source: S22}
+      - {text: "초포화 시 2고조파가 통상 설정 15–20% 아래로 떨어질 수 있음", kind: paper, source: S23}
+    site_checks:
+      - "동작한 계전 요소 (차동 87T 인지 과전류인지) — 계전기 이벤트 기록"
+      - "현재 2고조파 억제 설정값과 교차 차단(cross-blocking) 사용 여부"
+      - "기준 프로파일 equipment_map 의 relay_inrush_restraint 값"
+      - "참고: 이 도구의 h2 특징은 전압 파형 기준이라 계전기(전류 기준) 값과 직접 비교할 수 없음"
+    sources: [S22, S23, S12]
+
+# ── 추천 규칙 (도구가 따르는 순서) ─────────────────────────────
+rules:
+  max_candidates: 5               # M00 제외 최대 후보 수
+  always_include: [M00]           # 정상이 아닌 이벤트에는 항상 붙임
+  order: [curve_inside_first, cause_match, level, id]  # 내성 확인 → 원인 겨냥 대책 → 비용 낮은 순
+  repeat_window_days: 30          # repeat_min 집계 기간 — 현장 기본값으로 바꿀 것
+  curve_inside_first: [M01, M03]  # 허용 곡선 안쪽 + 장비 정지면 맨 앞
+  uncertain_policy: "원인 판정이 불확실(uncertain)이면 cause 조건 항목은 빼고 event 조건 항목만 낸다"
+  priority:                       # 부하 그룹 우선순위 규칙 (기준 프로파일 equipment_map 에서 계산)
+    A_repeat_min: 2               # A 그룹 + 같은 원인 n건 이상 → 설비 단위(단계 3) 후보를 앞으로
+    C_max_level: 1                # 영향 그룹이 모두 C → 단계 1 이하만 (조사·운영·부품)
+    unknown: "우선순위를 모르면 조정하지 않는다"
+  output_note: "검토 후보 — 최종 판단은 담당 엔지니어"

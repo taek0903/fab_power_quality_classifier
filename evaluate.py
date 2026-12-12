@@ -20,7 +20,10 @@ import baseline
 import classifier
 
 WINDOW = SPC // 2                    # 반주기 창 — 창 길이 비교 실험 결과
-SNR_LEVELS = [40, 30, 20, 15, 10, 5]  # 거의 무잡음(40dB)부터 매우 심한 잡음(5dB)까지
+SNR_LEVELS = [40, 30, 26, 24, 23, 22, 20, 15, 10, 5]
+# 거의 무잡음(40dB)부터 매우 심한 잡음(5dB)까지.
+# 26~22dB를 촘촘히 둔 이유 — 두 방식이 갈라지는 구간이 여기라, 간격이 넓으면 분기점이 보이지 않는다.
+BRANCH_SNR = 20                      # 분기점 — 두 방식의 성능이 갈리기 시작하는 지점
 N_PER_CLASS = 400
 CLASS_NAMES = [CLASSES[i][0] for i in sorted(CLASSES)]
 
@@ -59,7 +62,9 @@ def print_confusion(y_true, y_pred, title):
     return cm
 
 
-def plot_curve(results, path="snr_curve.png"):
+def plot_curve(results, path="graphs/01_base/snr_curve.png"):
+    import os
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     snrs = [r["snr"] for r in results]
     plt.figure(figsize=(8, 5))
     plt.plot(snrs, [r["acc_rule"] for r in results], "o-", label="Rule-based")
@@ -96,8 +101,18 @@ def main():
     print_confusion(target["y_rule"], target["pred_rule"], "규칙 기반 혼동행렬")
     print_confusion(target["y_ml"], target["pred_ml"], "학습 모델 혼동행렬")
 
+    # 분기점도 함께 본다.
+    # 가장 어려운 조건만 보면 "잡음이 심하면 전부 무너진다"는 결론밖에 나오지 않는다.
+    # 어떤 판정이 먼저 깨지는지는 두 방식이 갈라지기 시작하는 지점에서만 드러난다.
+    branch = next((r for r in results if r["snr"] == BRANCH_SNR), None)
+    if branch is not None and branch is not target:
+        print(f"\n{'='*48}")
+        print(f"분기점: SNR {branch['snr']}dB")
+        print_confusion(branch["y_rule"], branch["pred_rule"], "규칙 기반 혼동행렬")
+        print_confusion(branch["y_ml"], branch["pred_ml"], "학습 모델 혼동행렬")
+
     plot_curve(results)
-    print("\nsnr_curve.png 저장")
+    print("\ngraphs/01_base/snr_curve.png 저장")
 
 
 if __name__ == "__main__":
@@ -113,7 +128,7 @@ if __name__ == "__main__":
 
 evaluate_at() 하나로 한 SNR에서의 정확도·예측 결과를 얻고,
 main()이 이를 SNR_LEVELS 전체에 반복 적용해 표(정확도 비교), 그림(snr_curve.png),
-가장 어려운 조건의 혼동행렬 세 가지 형태로 결과를 보여줍니다.
+분기점과 가장 어려운 조건의 혼동행렬 세 가지 형태로 결과를 보여줍니다.
 
 특징:
 - 이 파일 자체는 분류 로직을 갖지 않는다. baseline.py와 classifier.py를 그대로
