@@ -446,6 +446,65 @@ harmonic            0    154    246      0      0
   → 저장 (SQLite) → 보고서 (이벤트별 HTML, 기간 요약 CSV)
 ```
 
+### 시스템 구조
+
+```mermaid
+flowchart TB
+    subgraph IN["① 입력"]
+        direction LR
+        F["파형 파일<br/>CSV · COMTRADE"]
+        U["현장 정보<br/>계측점 · 정지 그룹 · 차단기 동작"]
+    end
+
+    subgraph UI["② 인터페이스"]
+        direction LR
+        ST["Streamlit 화면<br/>app.py ⑤ 파일 분석 · ⑥ 기준·조치 관리"]
+        API["FastAPI<br/>pqsvc/api.py · /docs"]
+    end
+
+    subgraph SVC["③ 서비스 — pqsvc.pipeline.Service"]
+        direction LR
+        IO["io<br/>읽기 · 재표본화<br/>pu 변환"]
+        DET["detect<br/>이벤트 구간 검출"]
+        CL["classify — 1층<br/>단상 이벤트 · 3상 원인<br/>규칙 + RF<br/>confirmed / uncertain"]
+        JD["judge — 2·3층<br/>허용 곡선 · 설비 단위<br/>조치 후보"]
+        IO --> DET --> CL --> JD
+    end
+
+    subgraph B1["④-1 분류 근거 (1층)"]
+        direction LR
+        RES["연구 코드 · 수정 없음<br/>adaptive_rule<br/>features3 · cause_rule"]
+        M["models/<br/>RF joblib + metadata<br/>scripts/train.py"]
+        PR1["profiles/*.yaml<br/>분류 임계값"]
+    end
+
+    subgraph B2["④-2 판정·조치 근거 (2·3층)"]
+        direction LR
+        PR2["profiles/*.yaml<br/>허용 곡선 · 운영"]
+        EM["equipment_map<br/>계측점 → 변압기<br/>→ 부하 그룹"]
+        CAT["mitigation_catalog<br/>조치 19항목<br/>출처 23개"]
+    end
+
+    subgraph OUT["⑤ 저장 · 보고서"]
+        direction LR
+        DB[("SQLite<br/>파일 · 이벤트 · 평가<br/>담당자 판단")]
+        REP["보고서<br/>이벤트 HTML<br/>기간 요약 CSV"]
+        DB --> REP
+    end
+
+    IN --> UI
+    UI --> SVC
+    B1 --> SVC
+    B2 --> SVC
+    SVC --> OUT
+    OUT -. "재평가: 프로파일을 바꿔 2·3층만 다시 계산 (분류는 그대로)" .-> SVC
+```
+
+- 화면과 API는 같은 서비스(`Service`)를 부릅니다. 판정 로직은 서비스 한 곳에만 있습니다.
+- 1층(분류)은 연구 코드·RF 모델·프로파일의 분류 임계값으로 정합니다.
+- 2·3층(허용 곡선·우선순위·조치 후보)은 프로파일의 곡선·운영값, 설비 구성, 조치 목록으로 정합니다. 재평가하면 이 층만 다시 계산합니다.
+- 분석 중 외부 통신은 없습니다. 원시 파형은 기본으로 저장하지 않습니다.
+
 ### 빠른 시작
 
 > 처음 쓰는 분은 화면 그림으로 따라 하는 **[사용법 튜토리얼](docs/사용법_튜토리얼.md)**부터 보세요.
