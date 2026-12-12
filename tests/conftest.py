@@ -17,3 +17,21 @@ def th_default():
     """검출 시험용 임계값 (IEEE 1159 분류 수치와 같은 값 — 시험 입력)"""
     return {"sag_pu": 0.9, "swell_pu": 1.1, "interruption_pu": 0.1, "thd_limit": 0.05,
             "min_duration_cycles": 0.5, "guard_z": 3.0}
+
+
+@pytest.fixture(scope="session")
+def trained_models(tmp_path_factory):
+    """models/ 에 학습된 모델이 있으면 읽고, 없으면(CI 등) 임시 폴더에 학습한다 (약 20초)."""
+    from pqsvc import models
+    try:
+        return models.load()
+    except FileNotFoundError:
+        return models.train(str(tmp_path_factory.mktemp("models")), validate=False)
+
+
+@pytest.fixture(scope="session")
+def ctx(trained_models):
+    """기본 프로파일·설비 구성·조치 목록"""
+    from pqsvc import judge, profile, units
+    prof = profile.load_profile("ieee1159_default")
+    return {"models": trained_models, "profile": prof, "emap": units.load(prof), "catalog": judge.load_catalog()}

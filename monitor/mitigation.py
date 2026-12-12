@@ -175,7 +175,8 @@ def recommend(ev: Event, cat: dict | None = None) -> dict:
     cat = cat or load_catalog()
     rules = cat.get("rules", {})
     if ev.event == "normal" and ev.cause in (None, "normal"):
-        return {"candidates": [], "note": "조치 없음", "sources": {}}
+        return {"basis": [], "candidates": [], "note": "조치 없음", "sources": {},
+                "catalog_version": str(cat.get("version", ""))}
 
     items = {it["id"]: it for it in cat["items"]}
     hit = [it for it in cat["items"] if _match(it["applies_to"], ev)]
@@ -218,11 +219,14 @@ def recommend(ev: Event, cat: dict | None = None) -> dict:
         basis.append("영향 그룹 우선순위 C — 단계 1 이하만")
     elif boost_a:
         basis.append(f"우선순위 A + 같은 원인 {ev.repeat}건 — 설비 단위 후보 우선")
+    if ev.uncertain and ev.cause is not None:
+        basis.append("판정 불확실 — 원인 조건 항목 제외 (uncertain_policy)")
     return {
         "basis": basis,
         "candidates": out,
         "note": rules.get("output_note", "검토 후보"),
         "sources": {s: cat["sources"][s] for s in sorted(used)},
+        "catalog_version": str(cat.get("version", "")),
     }
 
 
