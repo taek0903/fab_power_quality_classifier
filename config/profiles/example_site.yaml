@@ -1,0 +1,60 @@
+# ─────────────────────────────────────────────────────────────
+# 기준 프로파일 — 사업장 적용 예시
+#
+# 실제 회사 기준이 아니다. "사내 기준 파일로 바꿔 끼우면 무엇이 달라지는가"를 보여 주는 예시다.
+#   - 분류 임계값은 기본값과 같게 두었다 (분류가 바뀌지 않는 상태에서 재평가를 보기 위해)
+#   - 허용 곡선: SEMI F47 + ITIC + 가상 장비 곡선 SITE_EQUIP_A
+#   - 운영: 반복 집계 14일, SNR 하한 18 dB (더 보수적)
+# ─────────────────────────────────────────────────────────────
+
+profile_id: example_site
+version: "0.1"
+owner: "예시 — 담당자 기입"
+source_note: "예시 프로파일. 분류 수치는 IEEE 1159, 곡선 수치는 각 출처. SITE_EQUIP_A 는 가상 값"
+
+classification:
+  sag_pu: 0.9
+  swell_pu: 1.1
+  interruption_pu: 0.1
+  thd_limit: 0.05
+  thd_limit_source: "자체 설정값 — 연구 코드 baseline.py"
+  min_duration_cycles: 0.5
+  guard_z: 3.0
+
+tolerance_curves:
+  - name: SEMI_F47
+    source: "SEMI F47-0706 — 수치만 (원문 미포함)"
+    applies_to: [sag, interruption]
+    points:
+      - [0.05, 0.50]
+      - [0.20, 0.70]
+      - [0.50, 0.80]
+      - [1.00, 0.80]
+    undefined_outside: [0.05, 1.0]
+
+  - name: ITIC
+    source: "ITI(CBEMA) Curve, Information Technology Industry Council 2000년 개정 — 저전압 쪽 수치만"
+    applies_to: [sag, interruption]
+    points:
+      - [0.02, 0.70]               # 20 ms–0.5 s → 0.70
+      - [0.50, 0.80]               # 0.5–10 s → 0.80
+      - [10.0, 0.90]               # 10 s 이상 → 0.90 (정상 상태)
+    undefined_outside: [0.02, 10.0]
+
+  - name: SITE_EQUIP_A             # 가상 — 사내 장비별 곡선을 넣는 자리 (값은 예시)
+    source: "예시 — 장비 제조사 내성 사양서로 바꿀 것"
+    applies_to: [sag, interruption]
+    points:
+      - [0.01, 0.60]
+      - [0.10, 0.75]
+      - [0.50, 0.85]
+      - [2.00, 0.85]
+    undefined_outside: [0.01, 2.0]
+
+operation:
+  alarm_levels: {notice: sag, warning: interruption}
+  repeat_window_days: 14
+  snr_floor_db: 18
+  rf_confidence_min: 0.7
+  equipment_map_file: config/equipment_map.example.yaml
+  default_curve: SITE_EQUIP_A

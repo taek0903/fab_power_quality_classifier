@@ -44,3 +44,5 @@ docs/실무형_프롬프트_v2.md
 models/*.joblib
 reports/
 .pytest_cache/
+docs/실무형_진행기록.md
+실무형_진행기록.md

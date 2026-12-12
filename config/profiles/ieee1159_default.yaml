@@ -1,0 +1,47 @@
+# ─────────────────────────────────────────────────────────────
+# 기준 프로파일 — 기본값 (IEEE 1159 분류 수치 + SEMI F47 허용 곡선)
+#
+# 회사에 적용할 때는 이 파일을 복사해 사내 기준으로 고친다 (profile_id·version 을 바꿀 것).
+# 규격 원문은 넣지 않는다. 수치와 출처(규격 번호·판)만 적는다.
+#
+# 세 층
+#   classification   1층 — 이벤트 분류 임계값. 바꾸면 분류 결과가 바뀐다 (새로 분석해야 함)
+#   tolerance_curves 2층 — 장비 내성 곡선. 바꾸면 재평가로 곡선 결과·조치만 다시 계산
+#   operation        3층 — 운영 (반복 집계 기간, 판정 불확실 기준, 설비 구성). 재평가 대상
+# ─────────────────────────────────────────────────────────────
+
+profile_id: ieee1159_default
+version: "1.0"
+owner: ""                          # 담당자 (회사 적용 시 기입)
+source_note: "IEEE 1159 분류 수치. 원문은 포함하지 않음"
+
+classification:
+  sag_pu: 0.9                      # IEEE 1159 — 순시전압강하 상한
+  swell_pu: 1.1                    # IEEE 1159 — 순시전압상승 하한
+  interruption_pu: 0.1             # IEEE 1159 — 순간정전 상한
+  thd_limit: 0.05                  # 자체 설정값 (연구 코드 baseline.TH_THD) — 규격값 아님
+  thd_limit_source: "자체 설정값 — 연구 코드 baseline.py 에서 데이터 분포를 보고 정함"
+  min_duration_cycles: 0.5         # IEEE 1159 — 순시(instantaneous) 하한 0.5주기
+  guard_z: 3.0                     # 잡음 보호대 배수 (연구 코드 adaptive_rule 기본값 z=3)
+
+tolerance_curves:
+  - name: SEMI_F47
+    source: "SEMI F47-0706 — 수치만 (원문 미포함)"
+    applies_to: [sag, interruption]
+    points:                        # [구간 시작 지속시간 s, 그 구간의 최소 잔존전압 pu] 계단
+      - [0.05, 0.50]               # 0.05–0.20 s → 0.50
+      - [0.20, 0.70]               # 0.20–0.50 s → 0.70
+      - [0.50, 0.80]               # 0.50–1.00 s → 0.80
+      - [1.00, 0.80]
+    undefined_outside: [0.05, 1.0] # 이 범위 밖은 "곡선 규정 없음"
+  # - name: ITIC                   (회사가 쓰면 추가 — example_site.yaml 참고)
+  # - name: SITE_EQUIP_A           (사내 장비별 곡선)
+
+operation:
+  alarm_levels: {notice: sag, warning: interruption}
+  repeat_window_days: 30           # 같은 변압기 계통·같은 원인 반복 집계 기간
+  snr_floor_db: 15                 # 추정 SNR 이 이보다 낮으면 판정 불확실
+                                   #   근거: results/adaptive_sweep.csv — 적응 규칙(z=3) 15 dB 0.961, 12 dB 0.931
+  rf_confidence_min: 0.6           # RF 최고 확률이 이보다 낮으면 판정 불확실
+  equipment_map_file: config/equipment_map.example.yaml
+  default_curve: SEMI_F47          # 부하 그룹에 curve 가 없을 때 쓰는 곡선
