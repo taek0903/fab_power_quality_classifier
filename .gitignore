@@ -45,3 +45,6 @@ reports/
 .pytest_cache/
 docs/실무형_진행기록.md
 실무형_진행기록.md
+
+# 실행 로그 (start.bat / start.sh)
+logs/

@@ -509,6 +509,10 @@ flowchart TB
 
 > 처음 쓰는 분은 화면 그림으로 따라 하는 **[사용법 튜토리얼](docs/사용법_튜토리얼.md)**부터 보세요.
 
+**실행 파일로 켜기** — Windows는 저장소 폴더의 `start.bat`을 더블클릭합니다. 처음 실행하면 가상환경·패키지·판정 모델을 준비하고, 화면(8501)·API(8000)를 띄운 뒤 브라우저를 엽니다. 끌 때는 그 창에서 아무 키나 누르거나 `stop.bat`을 실행합니다. Linux·macOS는 `./start.sh`(Ctrl+C로 끔). Python 3.10 이상이 필요합니다.
+
+직접 명령으로 켜려면:
+
 ```bash
 python -m venv .venv
 .venv\Scripts\activate                 # Linux·macOS: source .venv/bin/activate
@@ -658,6 +662,7 @@ features3.py          [연장 3] 3상 특징 13개
 cause_rule.py         [연장 3] 원인 판정 규칙
 exp_cause.py          [연장 3] 실험 → results/, graphs/04_cause/
 
+start.bat / stop.bat  실행·끄기 (Windows, 더블클릭) — start.sh 는 Linux·macOS
 app.py                분석 도구 화면 (Streamlit) — ①–④ 연구 도구, ⑤⑥ 실무형 v1
 monitor/core.py       분석 도구 계산부 (①–④)
 monitor/mitigation.py 조치 후보 매칭 (조치 목록 v0.2)

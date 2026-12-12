@@ -1,3 +1,7 @@
 # COMTRADE 데이터 파일은 줄바꿈 변환 없이 그대로 (BINARY 는 물론 ASCII 도 원본 유지)
 *.dat binary
 *.cfg -text
+
+# 실행 파일 — .bat 은 Windows 줄바꿈(CRLF) 이어야 goto 가 안정적으로 동작한다. .sh 는 LF
+*.bat text eol=crlf
+*.sh  text eol=lf
