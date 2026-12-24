@@ -71,7 +71,7 @@ def fig_false_alarm(rf):
     ax.set_xticks(range(3), m.index, fontsize=11.5, color=INK); ax.set_ylim(0, 108); ax.set_yticks(range(0, 101, 25))
     ax.set_ylabel('오경보 비율 (%)'); ax.grid(axis='y', color=GRID, zorder=0); ax.tick_params(length=0)
     ax.legend(ncol=4, frameon=False, loc='lower left', bbox_to_anchor=(-.01, 1.0), fontsize=10.5, handlelength=1, columnspacing=1.6)
-    head(fig, '같은 20dB라도 잡음 종류에 따라 결과가 갈린다', '정상 파형을 이상으로 판정한 비율. 합성 파형 400건 × 난수 1001~1003 평균')
+    head(fig, '잡음 종류별 오경보 비율 (SNR 20dB)', '정상 파형을 이상으로 판정한 비율, 합성 파형 400건씩 3회 평균 (난수 1001~1003)')
     save(fig, 'false_alarm_by_noise.png'); print(t.groupby(['잡음', '방식'], sort=False).오경보.agg(['min', 'max']).to_string())
 
 # ── 2. 저주파 잡음 혼동행렬 ─────────────────────────
@@ -96,7 +96,7 @@ def fig_confusion(D):
         ax.tick_params(which='minor', length=0); [s.set_visible(False) for s in ax.spines.values()]
         ax.set_title(f'{k}\n정확도 {np.mean(p == y):.3f}', fontsize=12, loc='left', color=INK); ax.set_xlabel('판정')
     axs[0].set_ylabel('실제')
-    head(fig, '저주파 잡음 20dB 혼동행렬', '행마다 합이 100%. 유형당 1,200건 (합성 파형 400건 × 난수 3001~3003). 빈칸은 0건')
+    head(fig, '판정 방식별 혼동행렬 (저주파 잡음 20dB)', '실제 유형별 비율(행 합계 100%), 합성 파형 유형당 1,200건 (난수 3001~3003), 빈칸은 0건')
     pd.DataFrame(rows).to_csv('results/noise_type_confusion.csv', index=False, encoding='utf-8-sig'); save(fig, 'confusion_lowfreq.png')
 
 # ── 3. 여유 폭 ──────────────────────────────────────
@@ -108,7 +108,7 @@ def fig_guard(D20, D15):
         for z in Z:
             p = np.concatenate([switch(d[0], z) for d in D]); fa.append(np.mean(p[y == 0] != 0) * 100); ms.append(np.mean(p[y > 0] == 0) * 100)
             rows.append(dict(SNR=snr, z=z, 오경보율=round(fa[-1], 2), 놓침율=round(ms[-1], 2), 정확도=round(np.mean(p == y), 4)))
-        ax.plot(Z, fa, color=VIOLET, lw=2, label='오경보 (정상을 이상으로)'); ax.plot(Z, ms, color=ORANGE, lw=2, label='놓침 (이벤트를 정상으로)')
+        ax.plot(Z, fa, color=VIOLET, lw=2, label='오경보 (정상을 이상으로 판정)'); ax.plot(Z, ms, color=ORANGE, lw=2, label='놓침 (이벤트를 정상으로 판정)')
         for z, tag in ((.75, 'z=0.75'), (3, 'z=3 (기본값)')):
             i = Z.index(z); ax.axvline(z, color='#c4c4c4', lw=1, ls=(0, (3, 3)), zorder=0); ax.text(z + .05, 97, tag, fontsize=10, color=SUB, va='top')
             for v, c in ((fa[i], VIOLET), (ms[i], ORANGE)): ax.plot(z, v, 'o', ms=8, color=c, mec='white', mew=1.5, zorder=3)
@@ -123,7 +123,7 @@ def fig_guard(D20, D15):
         ax.set_xlim(-.05, 4.05); ax.set_ylim(0, 100); ax.grid(axis='y', color=GRID); ax.tick_params(length=0)
     axs[0].set_ylabel('비율 (%)'); h, l = axs[0].get_legend_handles_labels()
     fig.legend(h, l, ncol=2, frameon=False, loc='upper left', bbox_to_anchor=(.005, .87), fontsize=10.5)
-    head(fig, '여유 폭을 좁히면 놓침이 줄지만, 15dB에서는 오경보가 는다', '저주파 보정에만 z를 적용. z=0.75는 난수 777에서 정했고, 그림은 쓰지 않은 난수 3001~3003의 결과')
+    head(fig, '여유 폭 배수 z에 따른 오경보율과 놓침률', '저주파 보정에만 적용, z=0.75는 난수 777로 선정, 그래프는 난수 3001~3003 결과')
     pd.DataFrame(rows).to_csv('results/guard_width_sweep.csv', index=False, encoding='utf-8-sig'); save(fig, 'guard_width.png')
 
 # ── 4. 실효값 곡선 모양 ─────────────────────────────
@@ -138,12 +138,12 @@ def fig_shape():
         k = i[np.argmin(abs(r2[i] - med))]
         d = E.envelope(X[k]); u = d - d.mean(); b = E._B[int(np.argmax((E._B @ u) ** 2))]; fit = d.mean() + (b @ u) * b
         ax.plot(t, d, color=c, lw=2, label='실효값'); ax.plot(t, fit, color=INK, lw=1.3, ls=(0, (4, 3)), label='가장 잘 맞는 틀')
-        ax.set_title(f'{nm}\nR² {r2[k]:.2f} ({E.shape_fit(X[k])[1]} 틀) → ' + ('신호로 봄' if r2[k] >= E.TH_R2 else '잡음으로 봄'), loc='left', fontsize=11.5)
+        ax.set_title(f'{nm}\nR² {r2[k]:.2f} ({E.shape_fit(X[k])[1]} 틀) → ' + ('신호 판정' if r2[k] >= E.TH_R2 else '잡음 판정'), loc='left', fontsize=11.5)
         ax.set_xlabel('시간 (ms)'); ax.grid(axis='y', color=GRID); ax.tick_params(length=0)
     axs[0].set_ylabel('실효값 (pu)'); axs[0].set_ylim(0, 1.35)
     h = [plt.Line2D([], [], color=SUB, lw=2.5), plt.Line2D([], [], color=INK, lw=1.3, ls=(0, (4, 3)))]
     axs[0].legend(h, ['실효값 (색 실선)', '가장 잘 맞는 틀 (점선)'], frameon=False, fontsize=10, loc='lower left')
-    head(fig, '실효값 곡선의 모양으로 규칙적인 출렁임과 잡음을 가른다', f'R² {E.TH_R2:.2f} 이상이면 신호로 본다. 강하처럼 한 번 꺼지는 모양도 느린 틀에 맞아 통과하는 것이 남은 문제')
+    head(fig, '실효값 곡선 모양 비교: 정상, 플리커, 순시전압강하', f'저주파 잡음 20dB, R² {E.TH_R2:.2f} 이상은 신호, 미만은 잡음으로 판정')
     save(fig, 'rms_shape.png')
 
 # ── 5. dB만 / dB+모양 ───────────────────────────────
@@ -158,12 +158,12 @@ def fig_flicker():
     fig, ax = plt.subplots(figsize=(8.6, 4.3)); fig.subplots_adjust(left=.085, right=.985, top=.73, bottom=.09); w = .26
     for i, (k, c) in enumerate(zip(m.index, (AQUA, BLUE))):
         v = m.loc[k, ['플리커를_이상으로', '강하_정확도', '상승_정확도']].to_numpy(); x = np.arange(3) + (i - .5) * (w + .02)
-        ax.bar(x, v, w, color=c, label=('dB 차이만 봄', 'dB 차이 + 모양')[i], zorder=2)
+        ax.bar(x, v, w, color=c, label=('dB 차이만 사용', 'dB 차이 + 모양')[i], zorder=2)
         for a, b in zip(x, v): ax.text(a, b + 1.5, f'{b:.0f}%', ha='center', fontsize=10.5)
-    ax.set_xticks(range(3), ['플리커를 이상으로 잡음', '순시전압강하 정확도', '순시전압상승 정확도'], color=INK)
+    ax.set_xticks(range(3), ['플리커를 이상으로 판정', '순시전압강하 정확도', '순시전압상승 정확도'], color=INK)
     ax.set_ylim(0, 108); ax.set_yticks(range(0, 101, 25)); ax.set_ylabel('비율 (%)'); ax.grid(axis='y', color=GRID, zorder=0); ax.tick_params(length=0)
     ax.legend(ncol=2, frameon=False, loc='lower left', bbox_to_anchor=(-.01, 1.0), handlelength=1)
-    head(fig, '모양을 함께 보면 플리커는 되찾지만 상승을 더 틀린다', '저주파 잡음 20dB, 합성 파형 유형당 400건 × 난수 1001~1003 평균 (z=3). 모두 높을수록 좋음')
+    head(fig, '모양 판정 추가 전후 비교 (저주파 잡음 20dB)', '합성 파형 유형당 400건씩 3회 평균 (난수 1001~1003, z=3), 높을수록 좋음')
     save(fig, 'flicker_tradeoff.png')
 
 if __name__ == '__main__':
