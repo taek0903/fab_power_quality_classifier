@@ -78,7 +78,7 @@ def score(p, y):
     return dict(acc=(p[five] == y[five]).mean(),              # 5종 정확도
                 fa=int((p[y == 0] != 0).sum()),                # 정상 400 중 오경보
                 miss=int((p[(y > 0) & five] == 0).sum()),      # 이벤트 1600 중 정상 판정
-                flk=int((p[y == 5] == 0).sum()))               # 플리커 400 중 정상 판정 (놓침)
+                flk=int((p[y == 5] == 0).sum()))               # 플리커 400 중 정상 판정 (미검출)
 
 def methods():
     return {'고정': lambda s: AR.classify(AR.extract_adaptive(s), 'fixed')[0],

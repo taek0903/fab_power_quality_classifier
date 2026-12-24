@@ -6,7 +6,7 @@
 만드는 것
   graphs/06_noise_type/false_alarm_by_noise.png   잡음 종류별 오경보 비율
   graphs/06_noise_type/confusion_lowfreq.png      저주파 잡음 20dB 혼동행렬
-  graphs/06_noise_type/guard_width.png            여유 폭 배수 z에 따른 오경보와 놓침
+  graphs/06_noise_type/guard_width.png            여유 폭 배수 z에 따른 오경보와 미검출
   graphs/06_noise_type/rms_shape.png              실효값 곡선의 모양 (정상+잡음 / 플리커 / 강하)
   graphs/06_noise_type/flicker_tradeoff.png       dB만 볼 때와 모양까지 볼 때의 득실
   results/noise_type_false_alarm.csv, noise_type_confusion.csv, guard_width_sweep.csv, flicker_tradeoff.csv
@@ -107,23 +107,23 @@ def fig_guard(D20, D15):
         y = np.concatenate([d[1] for d in D]); fa, ms = [], []
         for z in Z:
             p = np.concatenate([switch(d[0], z) for d in D]); fa.append(np.mean(p[y == 0] != 0) * 100); ms.append(np.mean(p[y > 0] == 0) * 100)
-            rows.append(dict(SNR=snr, z=z, 오경보율=round(fa[-1], 2), 놓침율=round(ms[-1], 2), 정확도=round(np.mean(p == y), 4)))
-        ax.plot(Z, fa, color=VIOLET, lw=2, label='오경보 (정상을 이상으로 판정)'); ax.plot(Z, ms, color=ORANGE, lw=2, label='놓침 (이벤트를 정상으로 판정)')
+            rows.append(dict(SNR=snr, z=z, 오경보율=round(fa[-1], 2), 미검출률=round(ms[-1], 2), 정확도=round(np.mean(p == y), 4)))
+        ax.plot(Z, fa, color=VIOLET, lw=2, label='오경보 (정상을 이상으로 판정)'); ax.plot(Z, ms, color=ORANGE, lw=2, label='미검출 (이벤트를 정상으로 판정)')
         for z, tag in ((.75, 'z=0.75'), (3, 'z=3 (기본값)')):
             i = Z.index(z); ax.axvline(z, color='#c4c4c4', lw=1, ls=(0, (3, 3)), zorder=0); ax.text(z + .05, 97, tag, fontsize=10, color=SUB, va='top')
             for v, c in ((fa[i], VIOLET), (ms[i], ORANGE)): ax.plot(z, v, 'o', ms=8, color=c, mec='white', mew=1.5, zorder=3)
-            top, low = ((fa[i], '오경보'), (ms[i], '놓침')) if fa[i] >= ms[i] else ((ms[i], '놓침'), (fa[i], '오경보'))
+            top, low = ((fa[i], '오경보'), (ms[i], '미검출')) if fa[i] >= ms[i] else ((ms[i], '미검출'), (fa[i], '오경보'))
             if top[0] - low[0] > 5:
-                left = z == 3       # 오른쪽으로 올라가는 놓침 선을 피해 왼쪽에 적는다
+                left = z == 3       # 오른쪽으로 올라가는 미검출 선을 피해 왼쪽에 적는다
                 ax.text(z - .08 if left else z + .12, top[0] + 3, f'{top[1]} {top[0]:.1f}%', fontsize=10.5, ha='right' if left else 'left')
-                ax.text(z + .08, low[0] + 2, f'{low[1]} {low[0]:.1f}%', fontsize=10.5)
+                ax.text(z + .08 if left else z - .08, low[0] + 2, f'{low[1]} {low[0]:.1f}%', fontsize=10.5, ha='left' if left else 'right')
             else:
-                ax.text(z + .08, 14, f'오경보 {fa[i]:.1f}%\n놓침 {ms[i]:.1f}%', fontsize=10.5, va='bottom')
+                ax.text(z + .08, 14, f'오경보 {fa[i]:.1f}%\n미검출 {ms[i]:.1f}%', fontsize=10.5, va='bottom')
         ax.set_title(f'저주파 잡음 {snr}dB', loc='left', fontsize=12); ax.set_xlabel('여유 폭 배수 z  (왼쪽: 좁음, 오른쪽: 넓음)')
         ax.set_xlim(-.05, 4.05); ax.set_ylim(0, 100); ax.grid(axis='y', color=GRID); ax.tick_params(length=0)
     axs[0].set_ylabel('비율 (%)'); h, l = axs[0].get_legend_handles_labels()
     fig.legend(h, l, ncol=2, frameon=False, loc='upper left', bbox_to_anchor=(.005, .87), fontsize=10.5)
-    head(fig, '여유 폭 배수 z에 따른 오경보율과 놓침률', '저주파 보정에만 적용, z=0.75는 난수 777로 선정, 그래프는 난수 3001~3003 결과')
+    head(fig, '여유 폭 배수 z에 따른 오경보율과 미검출률', '저주파 보정에만 적용, z=0.75는 난수 777로 선정, 그래프는 난수 3001~3003 결과')
     pd.DataFrame(rows).to_csv('results/guard_width_sweep.csv', index=False, encoding='utf-8-sig'); save(fig, 'guard_width.png')
 
 # ── 4. 실효값 곡선 모양 ─────────────────────────────
