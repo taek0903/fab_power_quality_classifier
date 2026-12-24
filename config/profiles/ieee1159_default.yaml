@@ -20,7 +20,7 @@ classification:
   swell_pu: 1.1                    # IEEE 1159 — 순시전압상승 하한
   interruption_pu: 0.1             # IEEE 1159 — 순간정전 상한
   thd_limit: 0.05                  # 자체 설정값 (연구 코드 baseline.TH_THD) — 규격값 아님
-  thd_limit_source: "자체 설정값 — 연구 코드 baseline.py 에서 데이터 분포를 보고 정함"
+  thd_limit_source: "자체 설정값 — 연구 코드 baseline.py 에서 임의로 정함 (규격값 아님)"
   min_duration_cycles: 0.5         # IEEE 1159 — 순시(instantaneous) 하한 0.5주기
   guard_z: 3.0                     # 잡음 보호대 배수 (연구 코드 adaptive_rule 기본값 z=3)
 
