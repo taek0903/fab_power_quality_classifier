@@ -94,12 +94,13 @@ def despike(x):
     return x
 
 
-def extract(sig):
+def extract(sig, top=31):
+    """top: 기록에 실제로 담긴 가장 높은 차수. 한 주기 32점으로 잰 기록은 14를 준다 (16차 위가 비어 있어 잡음 추정이 틀어진다)"""
     x = np.asarray(sig, float); x = despike(x); x = x - x.mean()
     a, b, ai, ao, fit = segment(x)
     r = x-fit
     R = np.fft.rfft(r.reshape(NC, SPC), axis=1)*2/SPC; P2 = np.abs(R)**2
-    ev = np.arange(2, 31, 2); pe = np.maximum(P2[:, ev].mean(0), 1e-15)
+    ev = np.arange(2, min(top, 30)+1, 2); pe = np.maximum(P2[:, ev].mean(0), 1e-15)
     sl, ic = np.polyfit(np.log(ev), np.log(pe), 1); sl = min(sl, 0.)   # 고주파가 더 큰 쪽으로는 외삽하지 않음
     if sl == 0.: ic = np.log(pe).mean()
     pk = np.exp(ic + sl*np.log(np.arange(1, 32)))        # 1~31차 칸당 잡음 전력
